@@ -19,23 +19,30 @@ const QRCode = require('qrcode');
 const { AlipaySdk } = require('alipay-sdk');
 
 const PORT = process.env.PORT || 3000;
-const BASE_URL = (process.env.PUBLIC_BASE_URL || `http://localhost:${PORT}`).replace(/\/$/, '');
+// 公网地址：优先用 PUBLIC_BASE_URL；在 Vercel 上没设时退回 Vercel 分配的正式域名；本地用 localhost
+const BASE_URL = (
+  process.env.PUBLIC_BASE_URL ||
+  (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : `http://localhost:${PORT}`)
+).replace(/\/$/, '');
 // 商品 ID 不是密钥（每次请求都会带上），所以直接给默认值；也可用环境变量覆盖
 const PRODUCT_ID = process.env.NOWPAY_PRODUCT_ID || 'DIRECT_995e9b74477939bdb0bb53b16dc2a9df';
 const ENV_LABEL = process.env.ALIPAY_ENV === 'sandbox' ? 'sandbox' : 'live';
 const PUBLIC_DIR = path.join(__dirname, 'public');
-const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
+// Vercel 的函数文件系统只读（/tmp 除外）。这个文件只是本地备份，Vercel 上请看函数日志
+const DATA_DIR = process.env.DATA_DIR || (process.env.VERCEL ? '/tmp/bill-reminder' : path.join(__dirname, 'data'));
 
 const unescapeKey = (k) => (k || '').replace(/\\n/g, '\n');
 
-const alipay = new AlipaySdk({
+// 延迟创建：没配密钥时 SDK 构造函数会直接报错，这样没配置也能正常启动并提示“未配置”
+let alipaySdk;
+const getAlipay = () => (alipaySdk ||= new AlipaySdk({
   appId: process.env.ALIPAY_APP_ID || 'NOT_SET',
   privateKey: unescapeKey(process.env.ALIPAY_PRIVATE_KEY),
   alipayPublicKey: unescapeKey(process.env.ALIPAY_PUBLIC_KEY),
   gateway: process.env.ALIPAY_GATEWAY || 'https://openapi.alipay.com/gateway.do',
   keyType: process.env.ALIPAY_KEY_TYPE || 'PKCS8', // Java 工具生成的是 PKCS8；非 Java 工具生成的是 PKCS1
   camelcase: false, // 响应字段保持文档里的 snake_case
-});
+}));
 
 const configured = () =>
   !!(process.env.ALIPAY_APP_ID && process.env.ALIPAY_PRIVATE_KEY && process.env.ALIPAY_PUBLIC_KEY && PRODUCT_ID);
@@ -43,7 +50,7 @@ const configured = () =>
 // ---------- 调官方接口 ----------
 // SDK 会验响应签名。网关返回码不是 10000 时当作失败。
 async function callAlipay(method, bizContent) {
-  const r = await alipay.exec(method, { bizContent }, { validateSign: true });
+  const r = await getAlipay().exec(method, { bizContent }, { validateSign: true });
   if (r.code !== '10000') {
     const err = new Error(`${method} 失败: ${r.code} ${r.sub_code || ''}`);
     err.subCode = r.sub_code;
@@ -72,10 +79,9 @@ function recordPurchase(buyerId) {
     const hash = crypto.createHash('sha256').update(buyerId).digest('hex').slice(0, 16);
     const seen = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
     if (seen.includes(hash)) return;
-    fs.appendFileSync(
-      file,
-      JSON.stringify({ buyer: hash, product: PRODUCT_ID, env: ENV_LABEL, decision: 'ALLOW', at: new Date().toISOString() }) + '\n'
-    );
+    const line = JSON.stringify({ buyer: hash, product: PRODUCT_ID, env: ENV_LABEL, decision: 'ALLOW', at: new Date().toISOString() });
+    console.log('purchase confirmed:', line); // Vercel 上这条会出现在函数日志里
+    fs.appendFileSync(file, line + '\n');
   } catch (e) {
     console.error('写购买记录失败:', e.message);
   }
@@ -172,6 +178,12 @@ async function handle(req, res) {
   send(res, 404, 'Not found');
 }
 
-http
-  .createServer((req, res) => handle(req, res).catch((e) => { console.error(e); send(res, 500, 'Server error'); }))
-  .listen(PORT, () => console.log(`账单到期小管家 ${BASE_URL}  支付: ${configured() ? '已配置(' + ENV_LABEL + ')' : '未配置'}`));
+// 供 Vercel 函数使用（api/*.js 会 require 这个文件）；本地 `npm start` 时直接起服务
+const onRequest = (req, res) => handle(req, res).catch((e) => { console.error(e); send(res, 500, 'Server error'); });
+module.exports = onRequest;
+
+if (require.main === module) {
+  http
+    .createServer(onRequest)
+    .listen(PORT, () => console.log(`账单到期小管家 ${BASE_URL}  支付: ${configured() ? '已配置(' + ENV_LABEL + ')' : '未配置'}`));
+}
