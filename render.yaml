@@ -1,0 +1,24 @@
+# Render 一键部署配置。密钥项 sync:false，部署时在 Render 控制台手动填写，不会进仓库。
+services:
+  - type: web
+    name: bill-reminder
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /
+    envVars:
+      - key: PUBLIC_BASE_URL      # 部署后填 Render 分配的 https 地址，例如 https://bill-reminder.onrender.com
+        sync: false
+      - key: ALIPAY_APP_ID
+        sync: false
+      - key: ALIPAY_PRIVATE_KEY
+        sync: false
+      - key: ALIPAY_PUBLIC_KEY
+        sync: false
+      - key: ALIPAY_KEY_TYPE
+        value: PKCS8
+      - key: ALIPAY_GATEWAY
+        value: https://openapi.alipay.com/gateway.do
+      - key: ALIPAY_ENV
+        value: live

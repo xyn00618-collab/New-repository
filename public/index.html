@@ -1,0 +1,866 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>账单到期小管家 - 留学生专属</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+            background-color: #f8fafc;
+        }
+        /* 自定义滚动条隐藏，保持移动端清爽 */
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+    </style>
+</head>
+<body class="text-slate-800 antialiased selection:bg-indigo-100 selection:text-indigo-700 pb-24">
+
+    <!-- 顶部导航与安全提示 -->
+    <header class="bg-white border-b border-slate-200 sticky top-0 z-30">
+        <div class="max-w-md mx-auto px-4 py-3.5 flex items-center justify-between">
+            <div class="flex items-center space-x-2">
+                <div class="w-8 h-8 rounded-xl bg-indigo-600 flex items-center justify-center text-white font-bold shadow-sm">
+                    $
+                </div>
+                <div>
+                    <h1 class="text-lg font-bold tracking-tight text-slate-900 leading-none">账单到期小管家</h1>
+                    <p class="text-[11px] text-slate-500 mt-1">🇺🇸 留学生轻量版 · 浏览器本地存储</p>
+                </div>
+            </div>
+            <button onclick="openModal()" class="bg-indigo-600 hover:bg-indigo-700 active:scale-95 transition-all text-white text-sm font-medium px-3.5 py-2 rounded-xl shadow-sm flex items-center space-x-1">
+                <span>+ 记一笔</span>
+            </button>
+        </div>
+    </header>
+
+    <main class="max-w-md mx-auto px-4 pt-4 space-y-5">
+
+        <!-- 隐私与安全声明横幅 -->
+        <div class="bg-emerald-50 border border-emerald-200/80 rounded-2xl px-3.5 py-2.5 flex items-center justify-between text-xs text-emerald-800">
+            <div class="flex items-center space-x-2">
+                <span class="text-base">🛡️</span>
+                <span>无需登录 · 不绑卡 · 不自动扣款 · 数据仅存本地</span>
+            </div>
+            <div class="shrink-0 ml-2 space-x-2">
+                <button onclick="resetDemoData()" class="text-emerald-600 underline hover:text-emerald-800">重置演示</button>
+                <button onclick="clearLocalData()" class="text-emerald-600 underline hover:text-emerald-800">清除数据</button>
+            </div>
+        </div>
+
+        <!-- 临期提醒专区 (到期前3天和1天内触发) -->
+        <section id="urgent-alerts" class="hidden space-y-2">
+            <!-- 动态插入临期提醒卡片 -->
+        </section>
+
+        <!-- 月度账单汇总卡片 -->
+        <section class="bg-gradient-to-br from-slate-900 to-slate-800 rounded-3xl p-5 text-white shadow-lg relative overflow-hidden">
+            <div class="absolute -right-6 -top-6 w-28 h-28 bg-white/5 rounded-full blur-xl"></div>
+            <div class="flex items-center justify-between mb-3">
+                <span class="flex items-center space-x-2">
+                    <span class="text-xs font-medium text-slate-300 bg-white/10 px-2.5 py-1 rounded-full" id="current-month-label">本月账单汇总</span>
+                    <span class="text-xs font-semibold px-2.5 py-1 rounded-full bg-white/10 text-slate-300" id="pro-status-badge">免费版</span>
+                </span>
+                <span class="text-xs text-slate-400">货币单位: USD ($)</span>
+            </div>
+            
+            <div class="mb-4">
+                <div class="text-xs text-slate-400 mb-0.5">本月待付总额</div>
+                <div class="text-3xl font-bold tracking-tight" id="summary-unpaid-amount">$0.00</div>
+            </div>
+
+            <div class="grid grid-cols-3 gap-2 pt-3 border-t border-white/10 text-center">
+                <div class="bg-white/5 rounded-2xl p-2">
+                    <div class="text-xs text-slate-400">本月共几笔</div>
+                    <div class="text-base font-semibold mt-0.5" id="summary-total-count">0 笔</div>
+                </div>
+                <div class="bg-white/5 rounded-2xl p-2">
+                    <div class="text-xs text-slate-400">已付几笔</div>
+                    <div class="text-base font-semibold text-emerald-400 mt-0.5" id="summary-paid-count">0 笔</div>
+                </div>
+                <div class="bg-white/5 rounded-2xl p-2">
+                    <div class="text-xs text-slate-400">待付几笔</div>
+                    <div class="text-base font-semibold text-amber-400 mt-0.5" id="summary-unpaid-count">0 笔</div>
+                </div>
+            </div>
+        </section>
+
+        <!-- 待付账单列表 (按到期日排序) -->
+        <section class="space-y-3">
+            <div class="flex items-center justify-between px-1">
+                <h2 class="text-sm font-bold text-slate-800 flex items-center space-x-1.5">
+                    <span>📋 待付账单</span>
+                    <span class="text-xs font-normal text-slate-500">(按到期日排序)</span>
+                </h2>
+                <span class="text-xs text-slate-400" id="today-date-display"></span>
+            </div>
+
+            <div id="unpaid-list" class="space-y-3">
+                <!-- 动态渲染待付账单 -->
+            </div>
+        </section>
+
+        <!-- 已付账单区 -->
+        <section class="space-y-3 pt-2">
+            <div class="flex items-center justify-between px-1">
+                <h2 class="text-sm font-bold text-slate-500 flex items-center space-x-1.5">
+                    <span>✅ 已付账单区</span>
+                </h2>
+                <span class="text-xs text-slate-400" id="paid-section-count">0 笔</span>
+            </div>
+
+            <div id="paid-list" class="space-y-2.5">
+                <!-- 动态渲染已付账单 -->
+            </div>
+        </section>
+
+    </main>
+
+    <!-- 添加账单弹窗 (Modal) -->
+    <div id="add-modal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 hidden flex items-end sm:items-center justify-center p-0 sm:p-4 transition-opacity">
+        <div class="bg-white w-full max-w-md rounded-t-3xl sm:rounded-3xl p-6 shadow-2xl transform transition-transform">
+            <div class="flex items-center justify-between mb-5">
+                <h3 class="text-lg font-bold text-slate-900">记一笔新账单</h3>
+                <button onclick="closeModal()" class="w-8 h-8 rounded-full bg-slate-100 text-slate-500 flex items-center justify-center hover:bg-slate-200">✕</button>
+            </div>
+
+            <form id="bill-form" onsubmit="handleAddBill(event)" class="space-y-4">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1.5">账单名字 *</label>
+                    <input type="text" id="bill-name" required placeholder="例如：房租、网费、iCloud、健身房"
+                        class="w-full px-4 py-3 rounded-2xl bg-slate-50 border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white transition-all">
+                </div>
+
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1.5">金额 (美元 $) *</label>
+                        <input type="number" id="bill-amount" step="0.01" min="0.01" required placeholder="0.00"
+                            class="w-full px-4 py-3 rounded-2xl bg-slate-50 border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white transition-all">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1.5">到期日 *</label>
+                        <input type="date" id="bill-due-date" required
+                            class="w-full px-4 py-3 rounded-2xl bg-slate-50 border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white transition-all">
+                    </div>
+                </div>
+
+                <!-- 订阅服务闲置检测（选填） -->
+                <div class="bg-slate-50 p-3.5 rounded-2xl border border-slate-200/70 space-y-3">
+                    <div class="flex items-center justify-between">
+                        <div>
+                            <div class="text-xs font-semibold text-slate-700">这是每月自动扣费的订阅吗？</div>
+                            <div class="text-[11px] text-slate-500">开启后可帮你揪出吃灰订阅</div>
+                        </div>
+                        <label class="relative inline-flex items-center cursor-pointer">
+                            <input type="checkbox" id="bill-is-sub" class="sr-only peer" onchange="toggleSubOptions()">
+                            <div class="w-10 h-6 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-indigo-600"></div>
+                        </label>
+                    </div>
+
+                    <div id="sub-days-container" class="hidden pt-2 border-t border-slate-200">
+                        <label class="block text-xs font-medium text-slate-700 mb-1">大概多少天没打开/使用了？</label>
+                        <input type="number" id="bill-unused-days" min="0" placeholder="例如：65（超过60天会提醒停掉）"
+                            class="w-full px-3.5 py-2.5 rounded-xl bg-white border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                    </div>
+                </div>
+
+                <div class="pt-2 flex space-x-3">
+                    <button type="button" onclick="closeModal()" class="flex-1 py-3 rounded-2xl bg-slate-100 text-slate-700 font-medium text-sm hover:bg-slate-200 transition-colors">
+                        取消
+                    </button>
+                    <button type="submit" class="flex-1 py-3 rounded-2xl bg-indigo-600 text-white font-semibold text-sm hover:bg-indigo-700 shadow-md shadow-indigo-200 transition-all">
+                        保存账单
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- 付费解锁弹窗 (Paywall)：免费版 3 笔，第 4 笔触发。价格来自服务端查到的“即刻收”商品 -->
+    <div id="paywall-modal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 hidden flex items-end sm:items-center justify-center p-0 sm:p-4 transition-opacity">
+        <div class="bg-white w-full max-w-md rounded-t-3xl sm:rounded-3xl p-6 shadow-2xl">
+            <div class="text-center">
+                <div class="text-3xl mb-2">✦</div>
+                <h3 class="text-lg font-bold text-slate-900">解锁无限账单</h3>
+                <p class="text-xs text-slate-500 mt-1">免费版最多记 3 笔，升级后没有数量限制</p>
+            </div>
+
+            <div class="mt-4 space-y-2 text-sm">
+                <div class="flex items-center space-x-2 bg-slate-50 rounded-2xl px-4 py-3">
+                    <span>✅</span><span>无限记账单，想记多少记多少</span>
+                </div>
+                <div class="flex items-center space-x-2 bg-slate-50 rounded-2xl px-4 py-3">
+                    <span>✅</span><span>60 天未用订阅分析，揪出吃灰订阅</span>
+                </div>
+                <div class="flex items-center space-x-2 bg-slate-50 rounded-2xl px-4 py-3">
+                    <span>✅</span><span>一次付费，永久使用，不自动续费、不自动扣款</span>
+                </div>
+            </div>
+
+            <div class="mt-4 text-center">
+                <span class="text-2xl font-extrabold text-slate-900" id="paywall-price">¥--</span>
+                <span class="text-xs text-slate-500"> / 一次性买断</span>
+            </div>
+
+            <div id="paywall-main" class="mt-4 space-y-3">
+                <button id="paywall-pay-btn" onclick="startPayment()" class="w-full py-3 rounded-2xl bg-indigo-600 text-white font-semibold text-sm hover:bg-indigo-700 shadow-md shadow-indigo-200 transition-all disabled:opacity-50 disabled:cursor-not-allowed">
+                    用支付宝支付并解锁
+                </button>
+                <button onclick="closePaywall()" class="w-full py-3 rounded-2xl bg-slate-100 text-slate-700 font-medium text-sm hover:bg-slate-200 transition-colors">
+                    以后再说
+                </button>
+                <p class="text-center text-[11px] text-slate-400" id="paywall-note"></p>
+            </div>
+
+            <!-- 已拿到支付宝官方购买入口：等待用户付款 -->
+            <div id="paywall-live" class="hidden mt-4 space-y-3">
+                <div class="bg-slate-50 border border-slate-200 rounded-2xl px-4 py-3 text-xs text-slate-600 leading-relaxed">
+                    手机上点下面的按钮打开支付宝付款；电脑上请用手机支付宝扫码。付款完成后这里会自动解锁。取消付款不会解锁，也不会扣款。
+                </div>
+                <a id="live-open" href="#" class="block text-center w-full py-3 rounded-2xl bg-indigo-600 text-white font-semibold text-sm hover:bg-indigo-700 shadow-md shadow-indigo-200 transition-all">
+                    打开支付宝付款
+                </a>
+                <img id="live-qr" alt="支付宝购买二维码" class="hidden mx-auto w-48 h-48">
+                <button onclick="checkNow()" class="w-full py-3 rounded-2xl bg-slate-100 text-slate-700 font-medium text-sm hover:bg-slate-200 transition-colors">
+                    我已付款，立即检查
+                </button>
+                <button onclick="backToPaywallMain()" class="w-full py-2 text-xs text-slate-400">返回</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 轻提示 Toast 容器 -->
+    <div id="toast" class="fixed bottom-6 left-1/2 -translate-x-1/2 bg-slate-900 text-white text-xs font-medium px-4 py-2.5 rounded-full shadow-lg opacity-0 pointer-events-none transition-opacity duration-300 z-50 whitespace-nowrap">
+    </div>
+
+    <script>
+        /**
+         * 账单到期小管家 - 核心逻辑
+         * 账单只存在 localStorage。支付由服务端（server.js）对接支付宝，前端不接触任何密钥。
+         */
+
+        const STORAGE_KEY = 'student_bill_manager_v1';
+        const BUYER_KEY = 'student_bill_manager_buyer_v1';     // 随机生成的购买身份，对应服务端的 external_buyer_id
+        const PENDING_KEY = 'student_bill_manager_pending_v1'; // 付费墙拦下来、还没保存的第 4 笔账单
+        const FREE_BILL_LIMIT = 3;
+
+        // 是否已解锁：只由服务端 purchase.consult 的结果决定，不读本地缓存
+        let PRO = false;
+        let productInfo = null;   // /api/product 的结果（是否可售、价格）
+        let payPollTimer = null;
+
+        function isPro() {
+            return PRO;
+        }
+
+        // 获取本地今日零点时间对象，消除时区与时分秒误差
+        function getTodayZero() {
+            const now = new Date();
+            return new Date(now.getFullYear(), now.getMonth(), now.getDate());
+        }
+
+        // 格式化日期为 YYYY-MM-DD
+        function formatDateStr(dateObj) {
+            const y = dateObj.getFullYear();
+            const m = String(dateObj.getMonth() + 1).padStart(2, '0');
+            const d = String(dateObj.getDate()).padStart(2, '0');
+            return `${y}-${m}-${d}`;
+        }
+
+        // 解析 YYYY-MM-DD 为本地零点 Date 对象
+        function parseDateStr(str) {
+            const [y, m, d] = str.split('-').map(Number);
+            return new Date(y, m - 1, d);
+        }
+
+        // 生成初始预置演示数据（自动适配当前年份的12月，确保演示效果直观）
+        function getInitialDemoData() {
+            const today = getTodayZero();
+            const year = today.getFullYear();
+            
+            // 预设：流媒体设为今天后3天到期（方便直接看到“3天内提醒”和“60天未用订阅”效果，也可手动修改）
+            const streamDue = new Date(today);
+            streamDue.setDate(today.getDate() + 3);
+
+            return [
+                {
+                    id: 'demo-1',
+                    name: '电费 (ConEd/PG&E)',
+                    amount: 85.00,
+                    dueDate: `${year}-12-10`,
+                    isPaid: false,
+                    isSubscription: false,
+                    unusedDays: 0
+                },
+                {
+                    id: 'demo-2',
+                    name: '流媒体会员 (Netflix/Hulu)',
+                    amount: 15.49,
+                    dueDate: formatDateStr(streamDue),
+                    isPaid: false,
+                    isSubscription: true,
+                    unusedDays: 90 // 3个月没打开（90天 > 60天）
+                },
+                {
+                    id: 'demo-3',
+                    name: '手机话费 (Mint/T-Mobile)',
+                    amount: 45.00,
+                    dueDate: `${year}-12-05`,
+                    isPaid: true,
+                    isSubscription: false,
+                    unusedDays: 0
+                }
+            ];
+        }
+
+        // 从浏览器读取账单列表
+        function loadBills() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY);
+                if (!raw) {
+                    const demo = getInitialDemoData();
+                    saveBills(demo);
+                    return demo;
+                }
+                return JSON.parse(raw);
+            } catch (e) {
+                console.error('读取本地数据失败:', e);
+                return getInitialDemoData();
+            }
+        }
+
+        // 保存账单列表到浏览器
+        function saveBills(bills) {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(bills));
+            } catch (e) {
+                showToast('存储空间已满，保存失败');
+            }
+        }
+
+        // 重置演示数据（只恢复三笔演示账单；是否已解锁由支付宝购买记录决定，不受影响）
+        function resetDemoData() {
+            const demo = getInitialDemoData();
+            saveBills(demo);
+            renderAll();
+            showToast('已恢复初始三笔演示账单');
+        }
+
+        // 清除本地数据：账单和暂存账单。购买身份保留，否则已付款的用户会找不回解锁状态
+        function clearLocalData() {
+            if (!confirm('清除这台设备上的所有账单数据？\n（已购买的解锁状态不受影响）')) return;
+            try {
+                // 写入空列表而不是删除，避免下次打开又自动出现演示账单
+                localStorage.setItem(STORAGE_KEY, '[]');
+                localStorage.removeItem(PENDING_KEY);
+            } catch (e) { /* 忽略 */ }
+            renderAll();
+            showToast('已清除本地账单数据');
+        }
+
+        // 计算距离到期日的天数差 (dueDate - today)
+        function getDaysDiff(dueDateStr) {
+            const today = getTodayZero();
+            const due = parseDateStr(dueDateStr);
+            const diffMs = due.getTime() - today.getTime();
+            return Math.round(diffMs / (1000 * 60 * 60 * 24));
+        }
+
+        // 切换已付/未付状态
+        function togglePaidStatus(id) {
+            const bills = loadBills();
+            const target = bills.find(b => b.id === id);
+            if (target) {
+                target.isPaid = !target.isPaid;
+                saveBills(bills);
+                renderAll();
+                showToast(target.isPaid ? `✅ 已将「${target.name}」移入已付区` : `↩️ 已恢复「${target.name}」为待付`);
+            }
+        }
+
+        // 删除账单
+        function deleteBill(id) {
+            let bills = loadBills();
+            const target = bills.find(b => b.id === id);
+            bills = bills.filter(b => b.id !== id);
+            saveBills(bills);
+            renderAll();
+            if (target) {
+                showToast(`🗑️ 已删除「${target.name}」`);
+            }
+        }
+
+        // 处理添加新账单
+        function handleAddBill(event) {
+            event.preventDefault();
+            const name = document.getElementById('bill-name').value.trim();
+            const amount = parseFloat(document.getElementById('bill-amount').value);
+            const dueDate = document.getElementById('bill-due-date').value;
+            const isSub = document.getElementById('bill-is-sub').checked;
+            const unusedDays = isSub ? (parseInt(document.getElementById('bill-unused-days').value, 10) || 0) : 0;
+
+            if (!name || isNaN(amount) || !dueDate) {
+                showToast('请完整填写账单名字、金额和到期日');
+                return;
+            }
+
+            const newBill = {
+                id: 'bill-' + Date.now(),
+                name,
+                amount,
+                dueDate,
+                isPaid: false,
+                isSubscription: isSub,
+                unusedDays
+            };
+
+            const bills = loadBills();
+            // 免费版最多 3 笔：第 4 笔先暂存，付款成功后自动加上
+            if (!isPro() && bills.length >= FREE_BILL_LIMIT) {
+                try { localStorage.setItem(PENDING_KEY, JSON.stringify(newBill)); } catch (e) { /* 忽略 */ }
+                closeModal();
+                openPaywall();
+                return;
+            }
+            bills.push(newBill);
+            saveBills(bills);
+            closeModal();
+            renderAll();
+            showToast(`🎉 已添加「${name}」`);
+        }
+
+        // 渲染整个页面
+        function renderAll() {
+            const bills = loadBills();
+            const today = getTodayZero();
+            const currentYear = today.getFullYear();
+            const currentMonth = today.getMonth(); // 0-11
+
+            // 显示今天日期
+            document.getElementById('today-date-display').textContent = `今天: ${today.getMonth() + 1}月${today.getDate()}日`;
+
+            // 1. 计算月度汇总（优先统计当月账单；如果当月没有账单，则统计全部账单以便演示时一目了然）
+            // 注：为兼顾平时使用和年底演示，我们同时判断当月和列表内所有待核对账单
+            const currentMonthBills = bills.filter(b => {
+                const d = parseDateStr(b.dueDate);
+                return d.getFullYear() === currentYear && d.getMonth() === currentMonth;
+            });
+
+            // 如果本月有账单就展示本月汇总，否则展示全部账单汇总并标注
+            const summaryScope = currentMonthBills.length > 0 ? currentMonthBills : bills;
+            document.getElementById('current-month-label').textContent = 
+                currentMonthBills.length > 0 ? `${currentMonth + 1}月账单汇总` : `当前账单汇总`;
+
+            const totalCount = summaryScope.length;
+            const paidCount = summaryScope.filter(b => b.isPaid).length;
+            const unpaidBillsInScope = summaryScope.filter(b => !b.isPaid);
+            const unpaidAmount = unpaidBillsInScope.reduce((sum, b) => sum + b.amount, 0);
+
+            document.getElementById('summary-total-count').textContent = `${totalCount} 笔`;
+            document.getElementById('summary-paid-count').textContent = `${paidCount} 笔`;
+            document.getElementById('summary-unpaid-count').textContent = `${unpaidBillsInScope.length} 笔`;
+            document.getElementById('summary-unpaid-amount').textContent = `$${unpaidAmount.toFixed(2)}`;
+
+            // 免费版 / Pro 状态徽标
+            const proBadge = document.getElementById('pro-status-badge');
+            if (isPro()) {
+                proBadge.textContent = '✦ 已解锁 Pro';
+                proBadge.className = 'text-xs font-semibold px-2.5 py-1 rounded-full bg-amber-400 text-slate-900';
+            } else {
+                proBadge.textContent = `免费版 ${totalCount}/${FREE_BILL_LIMIT} 笔`;
+                proBadge.className = 'text-xs font-semibold px-2.5 py-1 rounded-full bg-white/10 text-slate-300';
+            }
+
+            // 2. 分离待付账单与已付账单
+            const unpaidBills = bills.filter(b => !b.isPaid);
+            const paidBills = bills.filter(b => b.isPaid);
+
+            // 按到期日升序排列（越早到期的排越前面）
+            unpaidBills.sort((a, b) => parseDateStr(a.dueDate) - parseDateStr(b.dueDate));
+            paidBills.sort((a, b) => parseDateStr(b.dueDate) - parseDateStr(a.dueDate));
+
+            // 3. 渲染到期前3天和1天内的页面顶部提醒
+            const alertContainer = document.getElementById('urgent-alerts');
+            alertContainer.innerHTML = '';
+            const urgentBills = unpaidBills.filter(b => {
+                const diff = getDaysDiff(b.dueDate);
+                return diff === 3 || diff === 1 || diff === 0;
+            });
+
+            if (urgentBills.length > 0) {
+                alertContainer.classList.remove('hidden');
+                urgentBills.forEach(b => {
+                    const diff = getDaysDiff(b.dueDate);
+                    let alertText = '';
+                    if (diff === 0) {
+                        alertText = `⏰ 紧急提醒：「${b.name}」($${b.amount.toFixed(2)}) 今天到期，记得及时付款！`;
+                    } else if (diff === 1) {
+                        alertText = `🔔 明日到期：「${b.name}」($${b.amount.toFixed(2)}) 还有 1 天到期！`;
+                    } else if (diff === 3) {
+                        alertText = `📅 临期提醒：「${b.name}」($${b.amount.toFixed(2)}) 还有 3 天到期，提前准备哦~`;
+                    }
+
+                    const alertDiv = document.createElement('div');
+                    alertDiv.className = 'bg-amber-50 border border-amber-300 text-amber-900 px-4 py-3 rounded-2xl text-xs font-medium flex items-center justify-between shadow-sm';
+                    alertDiv.innerHTML = `
+                        <span class="leading-relaxed">${alertText}</span>
+                        <button onclick="togglePaidStatus('${b.id}')" class="ml-2 shrink-0 bg-amber-500 hover:bg-amber-600 text-white px-2.5 py-1.5 rounded-xl font-semibold transition-colors">
+                            标为已付
+                        </button>
+                    `;
+                    alertContainer.appendChild(alertDiv);
+                });
+            } else {
+                alertContainer.classList.add('hidden');
+            }
+
+            // 4. 渲染待付账单列表
+            const unpaidListEl = document.getElementById('unpaid-list');
+            unpaidListEl.innerHTML = '';
+
+            if (unpaidBills.length === 0) {
+                unpaidListEl.innerHTML = `
+                    <div class="bg-white border border-dashed border-slate-200 rounded-3xl p-8 text-center">
+                        <div class="text-2xl mb-1">🎉</div>
+                        <div class="text-sm font-medium text-slate-600">太棒了，目前没有待付账单！</div>
+                        <div class="text-xs text-slate-400 mt-1">点击右上角“+ 记一笔”添加新账单</div>
+                    </div>
+                `;
+            } else {
+                unpaidBills.forEach(bill => {
+                    const diff = getDaysDiff(bill.dueDate);
+                    const dueObj = parseDateStr(bill.dueDate);
+                    const dateLabel = `${dueObj.getMonth() + 1}月${dueObj.getDate()}日到期`;
+
+                    // 状态标签与颜色逻辑
+                    let statusBadge = '';
+                    let cardBorderClass = 'border-slate-200/80 bg-white';
+                    let amountColorClass = 'text-slate-900';
+
+                    if (diff < 0) {
+                        // 已过期：变红醒目提示
+                        const overdueDays = Math.abs(diff);
+                        statusBadge = `<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold bg-red-100 text-red-700">已过期 ${overdueDays} 天</span>`;
+                        cardBorderClass = 'border-red-300 bg-red-50/60';
+                        amountColorClass = 'text-red-600';
+                    } else if (diff === 0) {
+                        statusBadge = `<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold bg-orange-100 text-orange-700">今天到期</span>`;
+                        cardBorderClass = 'border-orange-300 bg-orange-50/40';
+                        amountColorClass = 'text-orange-600';
+                    } else if (diff <= 3) {
+                        statusBadge = `<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-100 text-amber-800">还有 ${diff} 天</span>`;
+                    } else {
+                        statusBadge = `<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-indigo-50 text-indigo-700">还有 ${diff} 天</span>`;
+                    }
+
+                    // 60天没用的订阅检测
+                    let subWarningHtml = '';
+                    if (bill.isSubscription && bill.unusedDays >= 60) {
+                        if (isPro()) {
+                            subWarningHtml = `
+                                <div class="mt-2.5 pt-2.5 border-t border-rose-200/70 flex items-center justify-between text-xs text-rose-700 bg-rose-50/80 px-3 py-2 rounded-xl">
+                                    <div class="flex items-center space-x-1.5">
+                                        <span>💡</span>
+                                        <span><strong>可以考虑停掉</strong>（已 ${bill.unusedDays} 天未用，每月白花 $${bill.amount.toFixed(2)}）</span>
+                                    </div>
+                                </div>
+                            `;
+                        } else {
+                            subWarningHtml = `
+                                <button onclick="openPaywall()" class="mt-2.5 w-full text-left text-xs text-indigo-700 bg-indigo-50 px-3 py-2 rounded-xl">
+                                    🔒 60 天未用订阅分析是 Pro 功能，升级后可见这笔能不能停
+                                </button>
+                            `;
+                        }
+                    } else if (bill.isSubscription) {
+                        subWarningHtml = `
+                            <div class="mt-2 text-[11px] text-slate-400">
+                                🔄 每月订阅 · 上次使用于 ${bill.unusedDays} 天前
+                            </div>
+                        `;
+                    }
+
+                    const card = document.createElement('div');
+                    card.className = `rounded-3xl p-4 border shadow-sm transition-all ${cardBorderClass}`;
+                    card.innerHTML = `
+                        <div class="flex items-start justify-between">
+                            <div class="space-y-1 pr-2">
+                                <div class="flex items-center flex-wrap gap-2">
+                                    <h3 class="font-bold text-base text-slate-900">${escapeHtml(bill.name)}</h3>
+                                    ${statusBadge}
+                                </div>
+                                <p class="text-xs text-slate-500">${dateLabel} (${bill.dueDate})</p>
+                            </div>
+                            <div class="text-right shrink-0">
+                                <div class="text-lg font-extrabold ${amountColorClass}">$${bill.amount.toFixed(2)}</div>
+                            </div>
+                        </div>
+                        ${subWarningHtml}
+                        <div class="mt-3.5 pt-2.5 border-t border-slate-100 flex items-center justify-between">
+                            <button onclick="deleteBill('${bill.id}')" class="text-xs text-slate-400 hover:text-red-500 px-2 py-1 rounded-lg transition-colors">
+                                删除
+                            </button>
+                            <button onclick="togglePaidStatus('${bill.id}')" class="bg-slate-900 hover:bg-emerald-600 active:scale-95 text-white text-xs font-semibold px-4 py-2 rounded-xl transition-all flex items-center space-x-1.5 shadow-sm">
+                                <span>✓ 点一下标为已付</span>
+                            </button>
+                        </div>
+                    `;
+                    unpaidListEl.appendChild(card);
+                });
+            }
+
+            // 5. 渲染已付账单区
+            const paidListEl = document.getElementById('paid-list');
+            paidListEl.innerHTML = '';
+            document.getElementById('paid-section-count').textContent = `${paidBills.length} 笔`;
+
+            if (paidBills.length === 0) {
+                paidListEl.innerHTML = `
+                    <div class="text-center py-6 text-xs text-slate-400 bg-slate-100/70 rounded-2xl">
+                        暂无已付账单，付款后点一下即可归档到这里
+                    </div>
+                `;
+            } else {
+                paidBills.forEach(bill => {
+                    const dueObj = parseDateStr(bill.dueDate);
+                    const dateLabel = `${dueObj.getMonth() + 1}月${dueObj.getDate()}日到期`;
+
+                    const item = document.createElement('div');
+                    item.className = 'bg-slate-100/90 border border-slate-200/60 rounded-2xl p-3.5 flex items-center justify-between opacity-85 hover:opacity-100 transition-opacity';
+                    item.innerHTML = `
+                        <div class="flex items-center space-x-3 min-w-0">
+                            <button onclick="togglePaidStatus('${bill.id}')" title="点击撤销为未付" class="w-6 h-6 rounded-full bg-emerald-500 text-white flex items-center justify-center text-xs shrink-0 shadow-sm hover:bg-slate-400 transition-colors">
+                                ✓
+                            </button>
+                            <div class="truncate">
+                                <div class="text-sm font-semibold text-slate-600 line-through truncate">${escapeHtml(bill.name)}</div>
+                                <div class="text-[11px] text-slate-400">${dateLabel} · 已付</div>
+                            </div>
+                        </div>
+                        <div class="flex items-center space-x-3 shrink-0 ml-2">
+                            <span class="text-sm font-bold text-slate-500">$${bill.amount.toFixed(2)}</span>
+                            <button onclick="deleteBill('${bill.id}')" class="text-xs text-slate-400 hover:text-red-500 px-1.5 py-1">删除</button>
+                        </div>
+                    `;
+                    paidListEl.appendChild(item);
+                });
+            }
+        }
+
+        // 防 XSS 简单转义
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+
+        // 弹窗控制
+        function openModal() {
+            // 免费版第 4 笔：先让用户把账单填完，保存时再弹付费窗（见 handleAddBill），这样付款后能直接加上这笔
+            const modal = document.getElementById('add-modal');
+            document.getElementById('bill-form').reset();
+            document.getElementById('sub-days-container').classList.add('hidden');
+            // 默认到期日设为今天
+            document.getElementById('bill-due-date').value = formatDateStr(getTodayZero());
+            modal.classList.remove('hidden');
+        }
+
+        function closeModal() {
+            document.getElementById('add-modal').classList.add('hidden');
+        }
+
+        function toggleSubOptions() {
+            const isChecked = document.getElementById('bill-is-sub').checked;
+            const container = document.getElementById('sub-days-container');
+            if (isChecked) {
+                container.classList.remove('hidden');
+            } else {
+                container.classList.add('hidden');
+            }
+        }
+
+        // 底部轻提示
+        let toastTimer = null;
+        function showToast(msg) {
+            const toast = document.getElementById('toast');
+            toast.textContent = msg;
+            toast.classList.remove('opacity-0');
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => {
+                toast.classList.add('opacity-0');
+            }, 2500);
+        }
+
+        /* ================= 付费：支付宝 AI 付 · 即刻收（买断） =================
+         * 流程：问服务端商品能不能买 -> 用户点支付 -> 服务端返回官方购买入口 -> 用户付款
+         *       -> 回到页面后再问服务端“买了没有”-> 只有服务端说 ALLOW 才解锁。
+         */
+
+        // 随机购买身份（没有登录体系，用它代表“这台设备上的用户”）
+        function getBuyerId() {
+            let id = localStorage.getItem(BUYER_KEY);
+            if (!id) {
+                if (window.crypto && crypto.randomUUID) {
+                    id = crypto.randomUUID();
+                } else {
+                    const b = crypto.getRandomValues(new Uint8Array(16));
+                    b[6] = (b[6] & 0x0f) | 0x40;
+                    b[8] = (b[8] & 0x3f) | 0x80;
+                    const h = Array.from(b, x => x.toString(16).padStart(2, '0')).join('');
+                    id = `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+                }
+                localStorage.setItem(BUYER_KEY, id);
+            }
+            return id;
+        }
+
+        async function loadProduct() {
+            try {
+                productInfo = await (await fetch('/api/product')).json();
+            } catch (e) {
+                productInfo = { ready: false, reason: 'query_failed' };
+            }
+        }
+
+        // 问服务端：这个用户有没有买断。返回 true / false，查询失败返回 null（不放行）
+        async function fetchEntitlement() {
+            try {
+                const r = await fetch('/api/entitlement?buyer=' + encodeURIComponent(getBuyerId()));
+                if (!r.ok) return null;
+                return (await r.json()).allowed === true;
+            } catch (e) {
+                return null;
+            }
+        }
+
+        // 官方确认已购买：解锁，并把被拦下的第 4 笔账单加进去
+        function unlockNow() {
+            PRO = true;
+            stopPolling();
+            const raw = localStorage.getItem(PENDING_KEY);
+            if (raw) {
+                try {
+                    const bills = loadBills();
+                    bills.push(JSON.parse(raw));
+                    saveBills(bills);
+                } catch (e) { /* 忽略损坏的暂存 */ }
+                localStorage.removeItem(PENDING_KEY);
+            }
+            document.getElementById('paywall-modal').classList.add('hidden');
+            renderAll();
+            showToast('🎉 付款成功，已解锁无限账单');
+        }
+
+        // 查一次；allowed 才解锁。返回 true/false/null
+        async function checkNow() {
+            const allowed = await fetchEntitlement();
+            if (allowed) unlockNow();
+            else if (allowed === null) showToast('暂时查不到购买结果，请稍后再试');
+            else showToast('还没有检测到付款成功');
+            return allowed;
+        }
+
+        function stopPolling() {
+            clearInterval(payPollTimer);
+            payPollTimer = null;
+        }
+
+        // 付费解锁弹窗控制
+        async function openPaywall() {
+            backToPaywallMain();
+            document.getElementById('paywall-modal').classList.remove('hidden');
+            await loadProduct();
+            const p = productInfo;
+            const btn = document.getElementById('paywall-pay-btn');
+            document.getElementById('paywall-price').textContent = p.ready ? `¥${p.price}` : '¥--';
+            btn.disabled = !p.ready;
+            btn.textContent = p.ready ? `用支付宝支付 ¥${p.price} 解锁` : '暂时无法支付';
+            document.getElementById('paywall-note').textContent = !p.ready
+                ? '收款暂时不可用（商品未上架或服务未配置），请稍后再试。'
+                : p.env === 'sandbox'
+                    ? '当前是支付宝沙箱测试环境，不会产生真实扣款。'
+                    : '会跳转到支付宝官方购买页付款，价格以支付宝页面为准。';
+        }
+
+        // “以后再说”：放弃这次付款，也放弃暂存的账单
+        function closePaywall() {
+            stopPolling();
+            localStorage.removeItem(PENDING_KEY);
+            document.getElementById('paywall-modal').classList.add('hidden');
+        }
+
+        function backToPaywallMain() {
+            stopPolling();
+            document.getElementById('paywall-main').classList.remove('hidden');
+            document.getElementById('paywall-live').classList.add('hidden');
+        }
+
+        // 点“用支付宝支付”：让服务端拿官方购买入口
+        async function startPayment() {
+            const btn = document.getElementById('paywall-pay-btn');
+            btn.disabled = true;
+            try {
+                const r = await fetch('/api/purchase', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ buyer: getBuyerId() })
+                });
+                const data = await r.json();
+                if (data.allowed) { unlockNow(); return; } // 已经买过了
+                if (!r.ok || !data.purchaseUrl) { showToast('暂时无法发起支付，请稍后再试'); return; }
+
+                // 只接受支付宝的 alipays:// 或 https:// 入口
+                const url = data.purchaseUrl;
+                if (!/^(alipays:\/\/|https:\/\/)/.test(url)) { showToast('支付入口异常'); return; }
+
+                document.getElementById('live-open').href = url;
+                const qr = document.getElementById('live-qr');
+                if (data.qrImage) { qr.src = data.qrImage; qr.classList.remove('hidden'); } else { qr.classList.add('hidden'); }
+                document.getElementById('paywall-main').classList.add('hidden');
+                document.getElementById('paywall-live').classList.remove('hidden');
+
+                // 每 3 秒查一次，最多 5 分钟；电脑扫码付款后会自动解锁
+                let tries = 0;
+                stopPolling();
+                payPollTimer = setInterval(async () => {
+                    if (++tries > 100) { stopPolling(); return; }
+                    if (await fetchEntitlement()) unlockNow();
+                }, 3000);
+
+                // 手机上直接拉起支付宝
+                if (/Android|iPhone|iPad|iPod|HarmonyOS/i.test(navigator.userAgent)) location.href = url;
+            } catch (e) {
+                showToast('网络错误，请稍后再试');
+            } finally {
+                btn.disabled = !(productInfo && productInfo.ready);
+            }
+        }
+
+        // 初始化加载
+        window.addEventListener('DOMContentLoaded', async () => {
+            renderAll();
+
+            // 每次打开都向服务端确认购买状态
+            const allowed = await fetchEntitlement();
+            if (allowed) { PRO = true; renderAll(); }
+
+            // 从支付宝购买页返回：/?pay=return。以服务端查询结果为准
+            const returned = new URLSearchParams(location.search).get('pay') === 'return';
+            if (returned) history.replaceState(null, '', location.pathname);
+            if (allowed && (returned || localStorage.getItem(PENDING_KEY))) {
+                unlockNow(); // 解锁并补上被拦下的那笔账单
+            } else if (returned && !allowed) {
+                showToast('没有检测到购买成功，未解锁（取消付款不会扣款）');
+                if (localStorage.getItem(PENDING_KEY)) openPaywall();
+            }
+        });
+    </script>
+</body>
+</html>

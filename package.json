@@ -1,0 +1,17 @@
+{
+  "name": "bill-reminder",
+  "version": "1.0.0",
+  "description": "账单到期小管家 - Bill Reminder (Alipay AI Pay / Vibe Pay)",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "alipay-sdk": "^4.14.0",
+    "qrcode": "^1.5.4"
+  }
+}
