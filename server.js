@@ -16,7 +16,7 @@ const path = require('path');
 const crypto = require('crypto');
 const { URL } = require('url');
 const QRCode = require('qrcode');
-const { AlipaySdk } = require('alipay-sdk');
+const { AlipaySdk, AlipayRequestError } = require('alipay-sdk');
 
 const PORT = process.env.PORT || 3000;
 // 公网地址：优先用 PUBLIC_BASE_URL；在 Vercel 上没设时退回 Vercel 分配的正式域名；本地用 localhost
@@ -35,15 +35,29 @@ const unescapeKey = (k) => (k || '').replace(/\\n/g, '\n');
 
 // 延迟创建：没配密钥时 SDK 构造函数会直接报错，这样没配置也能正常启动并提示“未配置”
 let alipaySdk;
-const getAlipay = () => (alipaySdk ||= new AlipaySdk({
-  appId: process.env.ALIPAY_APP_ID || 'NOT_SET',
-  privateKey: unescapeKey(process.env.ALIPAY_PRIVATE_KEY),
-  alipayPublicKey: unescapeKey(process.env.ALIPAY_PUBLIC_KEY),
-  gateway: process.env.ALIPAY_GATEWAY || 'https://openapi.alipay.com/gateway.do',
-  keyType: process.env.ALIPAY_KEY_TYPE || 'PKCS8', // Java 工具生成的是 PKCS8；非 Java 工具生成的是 PKCS1
-  camelcase: false, // 响应字段保持文档里的 snake_case
-  timeout: 9000, // SDK 默认 5 秒，Vercel(美国) 到支付宝(中国) 可能超时；9 秒仍在 Vercel 的 10 秒限制内
-}));
+const getAlipay = () => {
+  if (!alipaySdk) {
+    const sdk = new AlipaySdk({
+      appId: process.env.ALIPAY_APP_ID || 'NOT_SET',
+      privateKey: unescapeKey(process.env.ALIPAY_PRIVATE_KEY),
+      alipayPublicKey: unescapeKey(process.env.ALIPAY_PUBLIC_KEY),
+      gateway: process.env.ALIPAY_GATEWAY || 'https://openapi.alipay.com/gateway.do',
+      keyType: process.env.ALIPAY_KEY_TYPE || 'PKCS8', // Java 工具生成的是 PKCS8；非 Java 工具生成的是 PKCS1
+      camelcase: false, // 响应字段保持文档里的 snake_case
+      timeout: 9000, // SDK 默认 5 秒，Vercel(美国) 到支付宝(中国) 可能超时；9 秒仍在 Vercel 的 10 秒限制内
+    });
+    // 支付宝对“报错”响应（如 isv.invalid-app-id）不带签名。SDK 验签时 sign 为 undefined 会直接崩溃，
+    // 盖住真正的错误码。这里改成：没有签名就抛出一个带原始内容的错误，交给 describeFailure 解析。
+    // 注意：没有签名的“成功”响应也一律不接受（见 describeFailure 里的 unsigned_success_rejected）。
+    const verify = sdk.checkResponseSign.bind(sdk);
+    sdk.checkResponseSign = (raw, key, sign, traceId) => {
+      if (!sign) throw new AlipayRequestError('UNSIGNED_RESPONSE', { traceId, responseDataRaw: raw });
+      return verify(raw, key, sign, traceId);
+    };
+    alipaySdk = sdk;
+  }
+  return alipaySdk;
+};
 
 const configured = () =>
   !!(process.env.ALIPAY_APP_ID && process.env.ALIPAY_PRIVATE_KEY && process.env.ALIPAY_PUBLIC_KEY && PRODUCT_ID);
@@ -85,13 +99,32 @@ function describeFailure(method, e) {
   const headers = e.responseHttpHeaders || {};
   // SDK 遇到非 2xx 时只把状态码写在 message 里（“HTTP 请求错误, status: 504”）
   const status = e.responseHttpStatus || Number((String(e.message).match(/status:\s*(\d{3})/) || [])[1]) || null;
+  // 无签名的报错响应：直接从原始 JSON 里取出真正的错误码
+  let unsigned = null;
+  if (/UNSIGNED_RESPONSE/.test(e.message || '')) {
+    try {
+      const body = JSON.parse(raw);
+      unsigned = body[method.replace(/\./g, '_') + '_response'] || body.error_response || null;
+    } catch { /* 解析不了就按原始内容记录 */ }
+  }
   let kind = 'network';
-  if (status && status >= 400) kind = 'http_' + status;
+  if (unsigned) kind = unsigned.code === '10000' ? 'unsigned_success_rejected' : unsigned.sub_code || unsigned.code || 'unsigned_error';
+  else if (/UNSIGNED_RESPONSE/.test(e.message || '')) kind = 'unsigned_unparseable';
+  else if (status && status >= 400) kind = 'http_' + status;
   else if (looksHtml) kind = 'gateway_not_json';
   else if (/验签失败/.test(e.message || '')) kind = 'bad_response_signature';
   else if (/Response 格式错误/.test(e.message || '')) kind = 'bad_response_format';
   else if (e.subCode) kind = e.subCode;
+  const HINTS = {
+    'isv.invalid-app-id': 'AppID 无效：核对 ALIPAY_APP_ID 是否是这个网关（正式/沙箱）对应的应用',
+    'isv.invalid-signature': '网关验签失败：应用私钥与支付宝后台提交的应用公钥不匹配，或 ALIPAY_KEY_TYPE（PKCS8/PKCS1）不对',
+    'isv.missing-signature-config': '应用没有配置应用公钥：到开放平台应用里提交应用公钥',
+    'isv.insufficient-isv-permissions': '应用没有这个接口的权限：确认即刻收直连接口已对该应用开通',
+    'aop.unauthorized-method': '应用没有这个接口的权限：确认即刻收直连接口已对该应用开通',
+    unsigned_success_rejected: '收到没有签名的“成功”响应，已拒绝（不会解锁）',
+  };
   const hint =
+    HINTS[kind] ? HINTS[kind] :
     kind === 'gateway_not_json' && gatewayHost().includes('alipaydev')
       ? '沙箱网关对这个接口返回了网页而不是 JSON：沙箱网关不识别即刻收直连接口。请改用正式网关 openapi.alipay.com'
       : kind === 'gateway_not_json' ? '网关返回了网页而不是 JSON，请核对 ALIPAY_GATEWAY' : '';
@@ -100,9 +133,14 @@ function describeFailure(method, e) {
     kind,
     gateway_host: gatewayHost(),
     http_status: status,
+    signed: unsigned ? false : undefined,
     content_type: headers['content-type'] || null,
     trace_id: e.traceId || null,
     message: String(e.message || '').slice(0, 300),
+    code: unsigned ? unsigned.code : undefined,
+    msg: unsigned ? unsigned.msg : undefined,
+    sub_code: unsigned ? unsigned.sub_code : undefined,
+    sub_msg: unsigned ? unsigned.sub_msg : undefined,
     html_title: title || undefined,
     raw_length: raw.length,
     raw_preview: looksHtml ? undefined : raw.replace(/\s+/g, ' ').slice(0, 600),
