@@ -783,7 +783,7 @@
             btn.disabled = !p.ready;
             btn.textContent = p.ready ? `用支付宝支付 ¥${p.price} 解锁` : '暂时无法支付';
             document.getElementById('paywall-note').textContent = !p.ready
-                ? '收款暂时不可用（商品未上架或服务未配置），请稍后再试。'
+                ? `收款暂时不可用（商品未上架或服务未配置），请稍后再试。[${p.reason || 'unknown'}]`
                 : p.env === 'sandbox'
                     ? '当前是支付宝沙箱测试环境，不会产生真实扣款。'
                     : '会跳转到支付宝官方购买页付款，价格以支付宝页面为准。';

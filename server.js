@@ -42,17 +42,92 @@ const getAlipay = () => (alipaySdk ||= new AlipaySdk({
   gateway: process.env.ALIPAY_GATEWAY || 'https://openapi.alipay.com/gateway.do',
   keyType: process.env.ALIPAY_KEY_TYPE || 'PKCS8', // Java 工具生成的是 PKCS8；非 Java 工具生成的是 PKCS1
   camelcase: false, // 响应字段保持文档里的 snake_case
+  timeout: 9000, // SDK 默认 5 秒，Vercel(美国) 到支付宝(中国) 可能超时；9 秒仍在 Vercel 的 10 秒限制内
 }));
 
 const configured = () =>
   !!(process.env.ALIPAY_APP_ID && process.env.ALIPAY_PRIVATE_KEY && process.env.ALIPAY_PUBLIC_KEY && PRODUCT_ID);
 
+// ---------- 诊断日志（不含任何密钥） ----------
+const gatewayHost = () => { try { return new URL(process.env.ALIPAY_GATEWAY || 'https://openapi.alipay.com/gateway.do').host; } catch { return 'invalid-gateway-url'; } };
+
+function toPem(raw, label) {
+  const k = unescapeKey(raw).trim();
+  if (k.includes('BEGIN')) return k;
+  return `-----BEGIN ${label}-----\n${k.replace(/\s+/g, '').match(/.{1,64}/g).join('\n')}\n-----END ${label}-----`;
+}
+const parses = (fn) => { try { fn(); return true; } catch { return false; } };
+
+// 第一次调用时打印一次配置自检：只打印“有没有、能不能解析”，不打印密钥内容
+let configLogged = false;
+function logConfigOnce() {
+  if (configLogged) return;
+  configLogged = true;
+  const keyType = process.env.ALIPAY_KEY_TYPE || 'PKCS8';
+  console.log('[alipay-config]', JSON.stringify({
+    gateway_host: gatewayHost(),
+    env_label: ENV_LABEL,
+    product_id: PRODUCT_ID,
+    app_id_set: !!process.env.ALIPAY_APP_ID,
+    app_id_looks_valid: /^\d{16}$/.test(process.env.ALIPAY_APP_ID || ''),
+    private_key_parses: parses(() => crypto.createPrivateKey(toPem(process.env.ALIPAY_PRIVATE_KEY || '', keyType === 'PKCS1' ? 'RSA PRIVATE KEY' : 'PRIVATE KEY'))),
+    private_key_type: keyType,
+    alipay_public_key_parses: parses(() => crypto.createPublicKey(toPem(process.env.ALIPAY_PUBLIC_KEY || '', 'PUBLIC KEY'))),
+    public_base_url: BASE_URL,
+  }));
+}
+
+// 把一次失败变成一行日志，并归类原因。raw_preview 是支付宝返回的原始内容（JSON 才截取正文；HTML 只记标题）
+function describeFailure(method, e) {
+  const raw = typeof e.responseDataRaw === 'string' ? e.responseDataRaw : '';
+  const looksHtml = /^\s*<(!doctype|html)/i.test(raw);
+  const title = looksHtml ? ((raw.match(/<title>([^<]*)/i) || [])[1] || '').trim() : '';
+  const headers = e.responseHttpHeaders || {};
+  // SDK 遇到非 2xx 时只把状态码写在 message 里（“HTTP 请求错误, status: 504”）
+  const status = e.responseHttpStatus || Number((String(e.message).match(/status:\s*(\d{3})/) || [])[1]) || null;
+  let kind = 'network';
+  if (status && status >= 400) kind = 'http_' + status;
+  else if (looksHtml) kind = 'gateway_not_json';
+  else if (/验签失败/.test(e.message || '')) kind = 'bad_response_signature';
+  else if (/Response 格式错误/.test(e.message || '')) kind = 'bad_response_format';
+  else if (e.subCode) kind = e.subCode;
+  const hint =
+    kind === 'gateway_not_json' && gatewayHost().includes('alipaydev')
+      ? '沙箱网关对这个接口返回了网页而不是 JSON：沙箱网关不识别即刻收直连接口。请改用正式网关 openapi.alipay.com'
+      : kind === 'gateway_not_json' ? '网关返回了网页而不是 JSON，请核对 ALIPAY_GATEWAY' : '';
+  console.error('[alipay-error]', JSON.stringify({
+    method,
+    kind,
+    gateway_host: gatewayHost(),
+    http_status: status,
+    content_type: headers['content-type'] || null,
+    trace_id: e.traceId || null,
+    message: String(e.message || '').slice(0, 300),
+    html_title: title || undefined,
+    raw_length: raw.length,
+    raw_preview: looksHtml ? undefined : raw.replace(/\s+/g, ' ').slice(0, 600),
+    text_preview: looksHtml ? raw.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 200) : undefined,
+    hint: hint || undefined,
+  }));
+  return kind;
+}
+
 // ---------- 调官方接口 ----------
-// SDK 会验响应签名。网关返回码不是 10000 时当作失败。
+// SDK 会验响应签名。网关返回码不是 10000 时当作失败；失败时把原始返回写进日志。
 async function callAlipay(method, bizContent) {
-  const r = await getAlipay().exec(method, { bizContent }, { validateSign: true });
+  logConfigOnce();
+  let r;
+  try {
+    r = await getAlipay().exec(method, { bizContent }, { validateSign: true });
+  } catch (e) {
+    const err = new Error(`${method} 请求失败`);
+    err.kind = describeFailure(method, e);
+    throw err;
+  }
   if (r.code !== '10000') {
+    console.error('[alipay-error]', JSON.stringify({ method, kind: r.sub_code || r.code, code: r.code, msg: r.msg, sub_code: r.sub_code, sub_msg: r.sub_msg, trace_id: r.traceId || null }));
     const err = new Error(`${method} 失败: ${r.code} ${r.sub_code || ''}`);
+    err.kind = r.sub_code || r.code;
     err.subCode = r.sub_code;
     throw err;
   }
@@ -126,8 +201,7 @@ async function handle(req, res) {
         env: ENV_LABEL,
       });
     } catch (e) {
-      console.error(e.message);
-      return json(res, 200, { ready: false, reason: 'query_failed', env: ENV_LABEL });
+      return json(res, 200, { ready: false, reason: e.kind || 'query_failed', env: ENV_LABEL });
     }
   }
 
@@ -142,8 +216,7 @@ async function handle(req, res) {
       if (allowed) recordPurchase(buyer);
       return json(res, 200, { allowed });
     } catch (e) {
-      console.error(e.message);
-      return json(res, 502, { allowed: false, error: 'check_failed' }); // 查不到时不放行
+      return json(res, 502, { allowed: false, error: 'check_failed', reason: e.kind || 'check_failed' }); // 查不到时不放行
     }
   }
 
@@ -160,8 +233,7 @@ async function handle(req, res) {
       const qr = r.purchase_qr_code ? await QRCode.toDataURL(r.purchase_qr_code, { margin: 1, width: 240 }) : '';
       return json(res, 200, { allowed: false, purchaseUrl: r.purchase_url, qrImage: qr });
     } catch (e) {
-      console.error(e.message);
-      return json(res, 502, { error: 'purchase_failed' });
+      return json(res, 502, { error: 'purchase_failed', reason: e.kind || 'purchase_failed' });
     }
   }
 
