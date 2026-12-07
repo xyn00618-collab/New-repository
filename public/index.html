@@ -105,7 +105,7 @@
         <li><b>本地存只是方便，不是云同步。</b>同一个浏览器再打开直接就是解锁状态，不用每次输码。清浏览器数据、换设备，都需要“输解锁码 + 导入文件”。本应用没有自动云同步。</li>
       </ol>
       <p class="muted" style="margin:8px 0 0">本地模式下账本不离开浏览器。只有付款、输入解锁码、打开页面核对解锁状态时，会把解锁码（不含账本）发给服务端，由服务端向支付宝核对。</p>
-      <p class="muted" style="margin:6px 0 0">AI 复盘用你自己的 API Key（DeepSeek、通义千问、Kimi、智谱 GLM、豆包、Gemini、Claude、OpenAI，或自定义的 OpenAI 兼容接口）。Key 只存在这个浏览器里，不上传、不经过我们的服务器，也不会写进导出文件，随时能删。我们不提供 AI 算力，Token 费用由你的服务商账户结算。</p>
+      <p class="muted" style="margin:6px 0 0">AI 复盘用你自己的 API Key（DeepSeek、通义千问、Kimi、智谱 GLM、Gemini、Claude、OpenAI，或自定义的 OpenAI 兼容接口）。豆包（火山方舟）不在列表里：火山方舟接口不支持浏览器直接跨域调用，需服务端中转，暂不支持。Key 只存在这个浏览器里，不上传、不经过我们的服务器，也不会写进导出文件，随时能删。我们不提供 AI 算力，Token 费用由你的服务商账户结算。</p>
     </details>
   </section>
 
@@ -214,6 +214,7 @@
       <li>Pro 版是软件解锁，不含 AI Token。用你自己的 Key 不限次数，费用由你的服务商账户结算。</li>
       <li>没有 Key 时，AI 复盘用本地模板生成；进货清单、定价测算、多摊位、月报一直是本地算。</li>
       <li>别在公用电脑上保存 Key；用完点“删除 Key”。</li>
+      <li>豆包（火山方舟）不在列表里：火山方舟接口不支持浏览器直接跨域调用，需服务端中转，暂不支持。</li>
     </ul>
     <div id="byok-box"></div>
   </section>
@@ -233,7 +234,7 @@
       </div>
       <div class="tier" id="tier-pro">
         <h3>Pro 版</h3><div class="price" id="price-pro">¥19.9</div>
-        <ul><li>包含基础版全部功能</li><li>AI 周复盘、进货清单、定价测算</li><li>多摊位对比（最多 3 个）</li><li>月度报表（打印 / 存 PDF）</li><li>AI 模式：用你自己的 Key（国内外 8 家或自定义接口），不限次数；不含 AI Token</li></ul>
+        <ul><li>包含基础版全部功能</li><li>AI 周复盘、进货清单、定价测算</li><li>多摊位对比（最多 3 个）</li><li>月度报表（打印 / 存 PDF）</li><li>AI 模式：用你自己的 Key（国内外 7 家或自定义接口），不限次数；不含 AI Token</li></ul>
         <button class="btn ali" id="buy-pro" type="button">用支付宝买 Pro 版</button>
       </div>
     </div>
@@ -616,8 +617,6 @@
     qwen: { name: '通义千问（阿里云百炼）', type: 'openai', base: 'https://dashscope.aliyuncs.com/compatible-mode/v1', keyUrl: 'https://bailian.console.aliyun.com/' },
     kimi: { name: 'Kimi（月之暗面）', type: 'openai', base: 'https://api.moonshot.cn/v1', keyUrl: 'https://platform.moonshot.cn/' },
     zhipu: { name: '智谱 GLM', type: 'openai', base: 'https://open.bigmodel.cn/api/paas/v4', keyUrl: 'https://open.bigmodel.cn/' },
-    doubao: { name: '豆包（火山方舟）', type: 'openai', base: 'https://ark.cn-beijing.volces.com/api/v3', keyUrl: 'https://console.volcengine.com/ark', noList: true,
-      note: '模型填方舟控制台里的模型 ID 或推理接入点 ID（ep- 开头）。方舟不提供模型列表接口；它的报错响应不允许浏览器读取，所以 Key 或模型填错时页面只能显示“连不上”。' },
     gemini: { name: 'Gemini（Google）', type: 'gemini', keyUrl: 'https://aistudio.google.com/apikey' },
     claude: { name: 'Claude（Anthropic）', type: 'claude', keyUrl: 'https://platform.claude.com/' },
     openai: { name: 'OpenAI', type: 'openai', base: 'https://api.openai.com/v1', keyUrl: 'https://platform.openai.com/api-keys' },
@@ -645,6 +644,9 @@
   const provName = (k) => (k.provider === 'custom' ? cleanName(k.name) : PROVIDERS[k.provider].name);
   const baseOf = (k) => (k.provider === 'custom' ? cleanBaseUrl(k.baseUrl) : PROVIDERS[k.provider].base);
   const maskKey = (k) => '••••' + k.slice(-4);
+  // 上一版有豆包；豆包已下架，存过的豆包 Key 直接从本地删掉
+  let removedDoubao = false;
+  try { const o = JSON.parse(localStorage.getItem(BYOK_KEY)); if (o && o.provider === 'doubao') { localStorage.removeItem(BYOK_KEY); removedDoubao = true; } } catch (e) { /* ignore */ }
 
   async function providerFetch(url, opts) {
     const ctrl = new AbortController();
@@ -778,11 +780,11 @@
         <label>接口地址（https）<input id="byok-cbase" type="url" autocomplete="off" spellcheck="false" value="${esc(cBase || '')}" placeholder="https://example.com/v1"></label></div>` : ''}
       <p class="muted" style="margin:4px 0 0">${P.keyUrl ? `在 <a href="${P.keyUrl}" target="_blank" rel="noopener noreferrer">${esc(P.name)} 控制台</a> 申请 Key。` : ''}${P.note ? ' ' + esc(P.note) : ''}</p>
       <div class="grid" style="margin-top:10px">
-        <label>模型<input id="byok-model" type="text" list="byok-model-list" autocomplete="off" spellcheck="false" value="${esc(model || '')}" placeholder="${P.noList ? '手动填模型 ID' : '先点“拉取模型列表”再选，或手动填'}"></label>
+        <label>模型<input id="byok-model" type="text" list="byok-model-list" autocomplete="off" spellcheck="false" value="${esc(model || '')}" placeholder="先点“拉取模型列表”再选，或手动填"></label>
         <datalist id="byok-model-list">${byokModels.map((m) => `<option value="${esc(m)}">`).join('')}</datalist>
       </div>
       <div class="row">
-        <button class="btn small ghost" id="byok-list" type="button" ${P.noList ? 'disabled' : ''}>${P.noList ? '这家不提供模型列表，请手动填' : '用这个 Key 拉取模型列表（测试连接，不耗 Token）'}</button>
+        <button class="btn small ghost" id="byok-list" type="button">用这个 Key 拉取模型列表（测试连接，不耗 Token）</button>
         <button class="btn small" id="byok-save" type="button">保存到本浏览器</button>
         <button class="btn small ghost" id="byok-del" type="button" ${k ? '' : 'disabled'}>删除 Key</button>
       </div>
@@ -1116,6 +1118,7 @@
 
   fillForm();
   renderAll();
+  if (removedDoubao) toast('豆包已下架：'+'火山方舟接口不支持浏览器直接跨域调用，需服务端中转，暂不支持'+'。你存的豆包 Key 已从本浏览器删除');
   loadProducts();
   verifyOnLoad();
 })();

@@ -43,14 +43,13 @@ npm start     # http://localhost:3000
   | 通义千问（阿里云百炼） | `https://dashscope.aliyuncs.com/compatible-mode/v1` | 有 |
   | Kimi（月之暗面） | `https://api.moonshot.cn/v1` | 有 |
   | 智谱 GLM | `https://open.bigmodel.cn/api/paas/v4` | 有 |
-  | 豆包（火山方舟） | `https://ark.cn-beijing.volces.com/api/v3` | 没有，手动填模型 ID 或 `ep-` 接入点 ID |
   | Gemini | Google `generateContent` | 有 |
   | Claude | Anthropic Messages（带浏览器直连头） | 有 |
   | OpenAI | `https://api.openai.com/v1` | 有 |
   | 自定义 | 用户填名称 + https 接口根地址，请求 `地址/chat/completions`（OpenAI 兼容） | 请求 `地址/models` |
 
   - 已在真实 Chromium 里用假 Key 测过：DeepSeek、通义千问、Kimi、智谱、Gemini、Claude、OpenAI 都允许浏览器直连，并能正确识别“Key 无效”。
-  - 豆包：方舟的报错响应不带跨域头，浏览器读不到错误内容，Key 或模型填错时只能显示“连不上”。正常响应能不能直连，要用真实 Key 确认。
+  - 豆包（火山方舟）不在列表里：火山方舟接口不支持浏览器直接跨域调用，需服务端中转，暂不支持。上一版存过的豆包 Key 会在打开页面时自动从本地删除。
   - 自定义服务商必须允许浏览器跨域调用，否则会显示“连不上”。
   - Key、自定义名称和地址只存在这个浏览器的 localStorage（`stall_ledger_byok_v1`），不上传、不经过我们的服务器，不写进导出的 JSON。点“删除 Key”立即清掉，并切回本地模式。
   - 因为支持自定义地址，页面 CSP 的 `connect-src` 放宽为 `'self' https:`（只限 https，不再限定域名）。页面不加载任何外部脚本，所有用户输入在显示前都会转义。
