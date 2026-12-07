@@ -35,14 +35,29 @@ npm start     # http://localhost:3000
 
 ## 双模式 + 自带 Key（BYOK）
 - **本地模式（默认）**：账本只在浏览器里计算和保存。只有付款、输入解锁码、打开页面核对时，会把解锁码（不含账本）发给服务端。
-- **AI Key 设置**：用户选服务商（Gemini / Claude / OpenAI），粘贴自己的 API Key，可用这个 Key 拉取模型列表（不耗 Token，顺便测试连接），选模型后保存。
-  - Key 只存在这个浏览器的 localStorage（`stall_ledger_byok_v1`），不上传、不经过我们的服务器，不写进导出的 JSON。点“删除 Key”立即清掉，并切回本地模式。
-  - 页面加了 CSP：`connect-src` 只允许本站和 `api.openai.com`、`api.anthropic.com`、`generativelanguage.googleapis.com`，Key 发不到别的地方。
+- **AI Key 设置**：用户选服务商，粘贴自己的 API Key，选模型后保存。可用这个 Key 拉取模型列表（不耗 Token，顺便测试连接）。
+
+  | 服务商 | 接口 | 模型列表 |
+  | --- | --- | --- |
+  | DeepSeek | `https://api.deepseek.com`（OpenAI 兼容） | 有 |
+  | 通义千问（阿里云百炼） | `https://dashscope.aliyuncs.com/compatible-mode/v1` | 有 |
+  | Kimi（月之暗面） | `https://api.moonshot.cn/v1` | 有 |
+  | 智谱 GLM | `https://open.bigmodel.cn/api/paas/v4` | 有 |
+  | 豆包（火山方舟） | `https://ark.cn-beijing.volces.com/api/v3` | 没有，手动填模型 ID 或 `ep-` 接入点 ID |
+  | Gemini | Google `generateContent` | 有 |
+  | Claude | Anthropic Messages（带浏览器直连头） | 有 |
+  | OpenAI | `https://api.openai.com/v1` | 有 |
+  | 自定义 | 用户填名称 + https 接口根地址，请求 `地址/chat/completions`（OpenAI 兼容） | 请求 `地址/models` |
+
+  - 已在真实 Chromium 里用假 Key 测过：DeepSeek、通义千问、Kimi、智谱、Gemini、Claude、OpenAI 都允许浏览器直连，并能正确识别“Key 无效”。
+  - 豆包：方舟的报错响应不带跨域头，浏览器读不到错误内容，Key 或模型填错时只能显示“连不上”。正常响应能不能直连，要用真实 Key 确认。
+  - 自定义服务商必须允许浏览器跨域调用，否则会显示“连不上”。
+  - Key、自定义名称和地址只存在这个浏览器的 localStorage（`stall_ledger_byok_v1`），不上传、不经过我们的服务器，不写进导出的 JSON。点“删除 Key”立即清掉，并切回本地模式。
+  - 因为支持自定义地址，页面 CSP 的 `connect-src` 放宽为 `'self' https:`（只限 https，不再限定域名）。页面不加载任何外部脚本，所有用户输入在显示前都会转义。
 - **AI 模式（Pro + 已填 Key）**：切换时先弹确认，写明发给哪家、用哪个模型。只在点“生成 AI 复盘”时，浏览器直接请求服务商一次，内容是最近 14 天的日期、碗数、单价、收入、变动成本、净利、时薪；不传摊位名或任何个人信息。页面可以展开看“本次发给服务商的内容”。
 - 我们不提供 AI 算力，也不限次数，Token 费用由用户自己的服务商账户结算。
 - 没有 Key、或服务商报错（Key 无效、限流、模型名不对、网络不通）时，AI 复盘自动用本地模板生成，并写明原因。
 - 进货清单、定价测算、多摊位对比、月度报表永远是本地算，不用 Key。
-- 三家都支持浏览器直接调用（已用预检请求确认 CORS）；Claude 需要带 `anthropic-dangerous-direct-browser-access: true` 头，代码里已带。
 
 ## 配置（环境变量，见 `.env.example`）
 | 变量 | 说明 |

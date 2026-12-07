@@ -3,8 +3,8 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<!-- 只允许连自己的服务端和三家 AI 服务商：即使页面被注入脚本，Key 也发不到别处 -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://api.openai.com https://api.anthropic.com https://generativelanguage.googleapis.com; object-src 'none'; base-uri 'none'; form-action 'none'">
+<!-- 网络请求只能走 https（自定义服务商地址由用户填，所以不能限定域名）；不加载任何外部脚本 -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https:; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <title>摆摊每日算账助手（拉面版）</title>
 <style>
@@ -105,7 +105,7 @@
         <li><b>本地存只是方便，不是云同步。</b>同一个浏览器再打开直接就是解锁状态，不用每次输码。清浏览器数据、换设备，都需要“输解锁码 + 导入文件”。本应用没有自动云同步。</li>
       </ol>
       <p class="muted" style="margin:8px 0 0">本地模式下账本不离开浏览器。只有付款、输入解锁码、打开页面核对解锁状态时，会把解锁码（不含账本）发给服务端，由服务端向支付宝核对。</p>
-      <p class="muted" style="margin:6px 0 0">AI 复盘用你自己的 API Key（Gemini / Claude / OpenAI）。Key 只存在这个浏览器里，不上传、不经过我们的服务器，也不会写进导出文件，随时能删。我们不提供 AI 算力，Token 费用由你的服务商账户结算。</p>
+      <p class="muted" style="margin:6px 0 0">AI 复盘用你自己的 API Key（DeepSeek、通义千问、Kimi、智谱 GLM、豆包、Gemini、Claude、OpenAI，或自定义的 OpenAI 兼容接口）。Key 只存在这个浏览器里，不上传、不经过我们的服务器，也不会写进导出文件，随时能删。我们不提供 AI 算力，Token 费用由你的服务商账户结算。</p>
     </details>
   </section>
 
@@ -233,7 +233,7 @@
       </div>
       <div class="tier" id="tier-pro">
         <h3>Pro 版</h3><div class="price" id="price-pro">¥19.9</div>
-        <ul><li>包含基础版全部功能</li><li>AI 周复盘、进货清单、定价测算</li><li>多摊位对比（最多 3 个）</li><li>月度报表（打印 / 存 PDF）</li><li>AI 模式：用你自己的 Key（Gemini / Claude / OpenAI），不限次数；不含 AI Token</li></ul>
+        <ul><li>包含基础版全部功能</li><li>AI 周复盘、进货清单、定价测算</li><li>多摊位对比（最多 3 个）</li><li>月度报表（打印 / 存 PDF）</li><li>AI 模式：用你自己的 Key（国内外 8 家或自定义接口），不限次数；不含 AI Token</li></ul>
         <button class="btn ali" id="buy-pro" type="button">用支付宝买 Pro 版</button>
       </div>
     </div>
@@ -355,7 +355,7 @@
     $('mode-ai').classList.toggle('on', data.mode === 'ai');
     const k = loadByok();
     $('mode-hint').textContent = data.mode === 'ai'
-      ? `AI 模式：只在你点“生成 AI 复盘”时，用你自己的 Key 从浏览器直接发给 ${k ? PROVIDERS[k.provider].name : 'AI 服务商'}，只传日期和数字，不经过我们的服务器。`
+      ? `AI 模式：只在你点“生成 AI 复盘”时，用你自己的 Key 从浏览器直接发给 ${k ? provName(k) : 'AI 服务商'}，只传日期和数字，不经过我们的服务器。`
       : '本地模式：账本只在这个浏览器里计算和保存，不联网、不上传。';
     const t = tier();
     const b = $('tier-badge');
@@ -367,7 +367,7 @@
     if (!hasPro()) { toast('AI 模式是 Pro 版功能'); return; }
     const k = loadByok();
     if (!k) { toast('先在“AI Key 设置”里粘贴你自己的 Key'); $('sec-byok').scrollIntoView({ behavior: 'smooth' }); return; }
-    if (!confirm(`AI 模式需要联网，只传你已记的数字和日期，不传姓名、地址、电话，点同意才传。\n\n数据用你自己的 Key，从你的浏览器直接发给 ${PROVIDERS[k.provider].name}（模型 ${k.model}），不经过我们的服务器，费用由你的服务商账户结算。\n\n点“确定”表示同意。`)) return;
+    if (!confirm(`AI 模式需要联网，只传你已记的数字和日期，不传姓名、地址、电话，点同意才传。\n\n数据用你自己的 Key，从你的浏览器直接发给 ${provName(k)}（模型 ${k.model}），不经过我们的服务器，费用由你的服务商账户结算。\n\n点“确定”表示同意。`)) return;
     data.mode = 'ai'; data.aiConsent = true; saveData(); renderAll();
   };
 
@@ -610,20 +610,40 @@
   });
 
   // ---------------- ⑥ AI 周复盘（BYOK：用户自己的 Key，浏览器直连服务商） ----------------
+  // type: openai = OpenAI 兼容的 /chat/completions；base 是接口根地址。custom 由用户自己填地址。
   const PROVIDERS = {
-    gemini: { name: 'Gemini（Google）', keyUrl: 'https://aistudio.google.com/apikey' },
-    claude: { name: 'Claude（Anthropic）', keyUrl: 'https://platform.claude.com/' },
-    openai: { name: 'OpenAI', keyUrl: 'https://platform.openai.com/api-keys' },
+    deepseek: { name: 'DeepSeek', type: 'openai', base: 'https://api.deepseek.com', keyUrl: 'https://platform.deepseek.com/' },
+    qwen: { name: '通义千问（阿里云百炼）', type: 'openai', base: 'https://dashscope.aliyuncs.com/compatible-mode/v1', keyUrl: 'https://bailian.console.aliyun.com/' },
+    kimi: { name: 'Kimi（月之暗面）', type: 'openai', base: 'https://api.moonshot.cn/v1', keyUrl: 'https://platform.moonshot.cn/' },
+    zhipu: { name: '智谱 GLM', type: 'openai', base: 'https://open.bigmodel.cn/api/paas/v4', keyUrl: 'https://open.bigmodel.cn/' },
+    doubao: { name: '豆包（火山方舟）', type: 'openai', base: 'https://ark.cn-beijing.volces.com/api/v3', keyUrl: 'https://console.volcengine.com/ark', noList: true,
+      note: '模型填方舟控制台里的模型 ID 或推理接入点 ID（ep- 开头）。方舟不提供模型列表接口；它的报错响应不允许浏览器读取，所以 Key 或模型填错时页面只能显示“连不上”。' },
+    gemini: { name: 'Gemini（Google）', type: 'gemini', keyUrl: 'https://aistudio.google.com/apikey' },
+    claude: { name: 'Claude（Anthropic）', type: 'claude', keyUrl: 'https://platform.claude.com/' },
+    openai: { name: 'OpenAI', type: 'openai', base: 'https://api.openai.com/v1', keyUrl: 'https://platform.openai.com/api-keys' },
+    custom: { name: '自定义（OpenAI 兼容接口）', type: 'openai',
+      note: '填兼容 OpenAI 格式的接口根地址，页面会请求“地址/chat/completions”。这个服务商必须允许浏览器跨域调用，否则会显示“连不上”。' },
   };
-  const MODEL_RE = /^[A-Za-z0-9._:-]{1,100}$/;
+  const MODEL_RE = /^[A-Za-z0-9._:@\/-]{1,100}$/;
   const validKey = (k) => typeof k === 'string' && k.length >= 10 && k.length <= 400 && !/\s/.test(k);
+  // 自定义接口地址：只接受 https，不带账号密码、查询参数
+  function cleanBaseUrl(s) {
+    let u;
+    try { u = new URL(String(s || '').trim()); } catch (e) { return ''; }
+    if (u.protocol !== 'https:' || u.username || u.password || u.search || u.hash) return '';
+    return u.origin + u.pathname.replace(/\/+$/, '');
+  }
+  const cleanName = (s) => String(s || '').trim().slice(0, 20);
   function loadByok() {
     try {
       const k = JSON.parse(localStorage.getItem(BYOK_KEY));
-      if (k && PROVIDERS[k.provider] && validKey(k.key) && MODEL_RE.test(k.model || '')) return k;
-    } catch (e) { /* ignore */ }
-    return null;
+      if (!k || !PROVIDERS[k.provider] || !validKey(k.key) || !MODEL_RE.test(k.model || '')) return null;
+      if (k.provider === 'custom' && (!cleanBaseUrl(k.baseUrl) || !cleanName(k.name))) return null;
+      return k;
+    } catch (e) { return null; }
   }
+  const provName = (k) => (k.provider === 'custom' ? cleanName(k.name) : PROVIDERS[k.provider].name);
+  const baseOf = (k) => (k.provider === 'custom' ? cleanBaseUrl(k.baseUrl) : PROVIDERS[k.provider].base);
   const maskKey = (k) => '••••' + k.slice(-4);
 
   async function providerFetch(url, opts) {
@@ -631,14 +651,14 @@
     const t = setTimeout(() => ctrl.abort(), 45000);
     let r;
     try { r = await fetch(url, { ...opts, signal: ctrl.signal, referrerPolicy: 'no-referrer', credentials: 'omit' }); }
-    catch (e) { throw new Error(e.name === 'AbortError' ? '服务商响应超时' : '连不上服务商（检查网络）'); }
+    catch (e) { throw new Error(e.name === 'AbortError' ? '服务商响应超时' : '连不上服务商（检查网络、接口地址，或这个服务商不允许浏览器直接调用）'); }
     finally { clearTimeout(t); }
     if (!r.ok) {
       const body = await r.text().catch(() => '');
-      const badKey = /api[ _-]?key/i.test(body) && /invalid|not valid/i.test(body); // Gemini 对错误 Key 返回 400
+      const badKey = /api[ _-]?key|令牌|token/i.test(body) && /invalid|not valid|incorrect|过期|不正确|错误/i.test(body); // Gemini 对错误 Key 返回 400
       const m = r.status === 401 || r.status === 403 || badKey ? 'Key 无效或没有权限'
         : r.status === 429 ? '服务商限流或账户额度不足'
-        : r.status === 404 ? '模型名不对或这个 Key 用不了这个模型'
+        : r.status === 404 ? '接口地址或模型名不对，或这个 Key 用不了这个模型'
         : r.status === 400 ? '请求被服务商拒绝（检查模型名）' : '服务商返回错误 ' + r.status;
       throw new Error(m);
     }
@@ -646,41 +666,44 @@
   }
   const claudeHeaders = (key) => ({ 'x-api-key': key, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true', 'content-type': 'application/json' });
 
-  // 用 Key 拉模型列表（不消耗 Token，也当“测试连接”）
-  async function listModels(provider, key) {
-    if (provider === 'openai') {
-      const j = await providerFetch('https://api.openai.com/v1/models', { headers: { Authorization: 'Bearer ' + key } });
-      return (j.data || []).map((m) => m.id).filter((id) => !/embed|tts|whisper|dall|image|audio|realtime|moderation|transcribe|davinci|babbage|search|sora/i.test(id)).sort();
-    }
-    if (provider === 'claude') {
-      const j = await providerFetch('https://api.anthropic.com/v1/models?limit=100', { headers: claudeHeaders(key) });
+  // 用 Key 拉模型列表（不消耗 Token，也当“测试连接”）。k = { provider, key, baseUrl? }
+  async function listModels(k) {
+    const P = PROVIDERS[k.provider];
+    if (P.type === 'claude') {
+      const j = await providerFetch('https://api.anthropic.com/v1/models?limit=100', { headers: claudeHeaders(k.key) });
       return (j.data || []).map((m) => m.id);
     }
-    const j = await providerFetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000', { headers: { 'x-goog-api-key': key } });
-    return (j.models || []).filter((m) => (m.supportedGenerationMethods || []).includes('generateContent')).map((m) => String(m.name).replace(/^models\//, ''));
+    if (P.type === 'gemini') {
+      const j = await providerFetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000', { headers: { 'x-goog-api-key': k.key } });
+      return (j.models || []).filter((m) => (m.supportedGenerationMethods || []).includes('generateContent')).map((m) => String(m.name).replace(/^models\//, ''));
+    }
+    const j = await providerFetch(baseOf(k) + '/models', { headers: { Authorization: 'Bearer ' + k.key } });
+    const ids = (j.data || []).map((m) => m && m.id).filter((id) => typeof id === 'string' && MODEL_RE.test(id));
+    return (k.provider === 'openai' ? ids.filter((id) => !/embed|tts|whisper|dall|image|audio|realtime|moderation|transcribe|davinci|babbage|search|sora/i.test(id)) : ids).sort();
   }
 
   async function callProvider(k, system, user) {
+    const P = PROVIDERS[k.provider];
     let text = '';
-    if (k.provider === 'openai') {
-      const j = await providerFetch('https://api.openai.com/v1/chat/completions', {
-        method: 'POST', headers: { Authorization: 'Bearer ' + k.key, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ model: k.model, messages: [{ role: 'system', content: system }, { role: 'user', content: user }] }),
-      });
-      text = j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content;
-    } else if (k.provider === 'claude') {
+    if (P.type === 'claude') {
       const j = await providerFetch('https://api.anthropic.com/v1/messages', {
         method: 'POST', headers: claudeHeaders(k.key),
         body: JSON.stringify({ model: k.model, max_tokens: 1024, system, messages: [{ role: 'user', content: user }] }),
       });
       text = (j.content || []).filter((c) => c.type === 'text').map((c) => c.text).join('\n');
-    } else {
+    } else if (P.type === 'gemini') {
       const j = await providerFetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(k.model)}:generateContent`, {
         method: 'POST', headers: { 'x-goog-api-key': k.key, 'Content-Type': 'application/json' },
         body: JSON.stringify({ systemInstruction: { parts: [{ text: system }] }, contents: [{ role: 'user', parts: [{ text: user }] }] }),
       });
       const c = j.candidates && j.candidates[0];
       text = c && c.content && (c.content.parts || []).map((p) => p.text || '').join('\n');
+    } else {
+      const j = await providerFetch(baseOf(k) + '/chat/completions', {
+        method: 'POST', headers: { Authorization: 'Bearer ' + k.key, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ model: k.model, messages: [{ role: 'system', content: system }, { role: 'user', content: user }] }),
+      });
+      text = j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content;
     }
     if (typeof text !== 'string' || !text.trim()) throw new Error('服务商没有返回内容');
     return text.trim().slice(0, 1500);
@@ -700,7 +723,7 @@
     const k = loadByok();
     const ai = data.mode === 'ai' && !!k;
     const desc = ai
-      ? `AI 模式：点按钮才用你自己的 Key，把 ${curWeek()} 这一周及前一周（最多 14 天）的日期和数字从浏览器直接发给 ${PROVIDERS[k.provider].name}（${esc(k.model)}），不经过我们的服务器，不限次数。`
+      ? `AI 模式：点按钮才用你自己的 Key，把 ${curWeek()} 这一周及前一周（最多 14 天）的日期和数字从浏览器直接发给 ${esc(provName(k))}（${esc(k.model)}），不经过我们的服务器，不限次数。`
       : `本地模式：用本地模板读 ${curWeek()} 这一周和上周的记录，生成三句复盘，不联网。`
         + (k ? ' 想用你的 Key 生成，切到顶部“AI 模式”。' : ' 还没有填 Key，可以去“AI Key 设置”填你自己的 Key。');
     let html = `<p class="muted" style="margin-top:0">${desc}</p>
@@ -726,7 +749,7 @@
     const btn = $('btn-ai'); btn.disabled = true; btn.textContent = '生成中…';
     try {
       const text = await callProvider(k, C.aiSystemPrompt(), C.aiUserMessage(records));
-      aiResult = { kind: 'online', title: `AI 复盘（${PROVIDERS[k.provider].name} · ${k.model}，读了 ${records.length} 天记录）`, lines: C.parseAiLines(text), note: '用你自己的 Key 生成，结论只基于你发出的数字，仅供参考，以你自己判断为准。', sent: records };
+      aiResult = { kind: 'online', title: `AI 复盘（${provName(k)} · ${k.model}，读了 ${records.length} 天记录）`, lines: C.parseAiLines(text), note: '用你自己的 Key 生成，结论只基于你发出的数字，仅供参考，以你自己判断为准。', sent: records };
       renderAi();
     } catch (e) {
       localAi(`在线 AI 这次没成功（${e.message}），以上为本地模板生成。`);
@@ -737,43 +760,60 @@
   let byokModels = []; // 拉到的模型列表（只在内存里）
   function renderByok() {
     const k = loadByok();
-    const prov = ($('byok-provider') && $('byok-provider').value) || (k ? k.provider : 'gemini');
-    const model = ($('byok-model') && $('byok-model').value) || (k && k.provider === prov ? k.model : '');
+    const prov = ($('byok-provider') && $('byok-provider').value) || (k ? k.provider : 'deepseek');
+    const same = k && k.provider === prov;
+    const P = PROVIDERS[prov];
+    const keep = (id, fallback) => ($(id) ? $(id).value : fallback);
+    const model = keep('byok-model', same ? k.model : '');
+    const cName = keep('byok-cname', same ? k.name : '');
+    const cBase = keep('byok-cbase', same ? k.baseUrl : '');
     $('byok-box').innerHTML = `
-      ${k ? `<div class="alert ok" style="margin-top:0">已保存：${PROVIDERS[k.provider].name} · 模型 ${esc(k.model)} · Key ${esc(maskKey(k.key))}（只在这个浏览器里）</div>` : '<div class="alert info" style="margin-top:0">还没有保存 Key。没有 Key 时 AI 复盘用本地模板。</div>'}
+      ${k ? `<div class="alert ok" style="margin-top:0">已保存：${esc(provName(k))} · 模型 ${esc(k.model)} · Key ${esc(maskKey(k.key))}${k.provider === 'custom' ? ' · ' + esc(baseOf(k)) : ''}（只在这个浏览器里）</div>` : '<div class="alert info" style="margin-top:0">还没有保存 Key。没有 Key 时 AI 复盘用本地模板。</div>'}
       <div class="grid" style="margin-top:10px">
         <label>服务商<select id="byok-provider">${Object.entries(PROVIDERS).map(([id, p]) => `<option value="${id}" ${id === prov ? 'selected' : ''}>${p.name}</option>`).join('')}</select></label>
-        <label>你的 API Key<input id="byok-key" type="password" autocomplete="off" spellcheck="false" placeholder="${k && k.provider === prov ? '已保存，留空就不改' : '粘贴你自己的 Key'}"></label>
+        <label>你的 API Key<input id="byok-key" type="password" autocomplete="off" spellcheck="false" placeholder="${same ? '已保存，留空就不改' : '粘贴你自己的 Key'}"></label>
       </div>
-      <p class="muted" style="margin:4px 0 0">在 <a href="${PROVIDERS[prov].keyUrl}" target="_blank" rel="noopener noreferrer">${PROVIDERS[prov].name} 控制台</a> 申请 Key。</p>
+      ${prov === 'custom' ? `<div class="grid" style="margin-top:10px">
+        <label>服务商名称<input id="byok-cname" type="text" maxlength="20" autocomplete="off" value="${esc(cName || '')}" placeholder="自己起个名字"></label>
+        <label>接口地址（https）<input id="byok-cbase" type="url" autocomplete="off" spellcheck="false" value="${esc(cBase || '')}" placeholder="https://example.com/v1"></label></div>` : ''}
+      <p class="muted" style="margin:4px 0 0">${P.keyUrl ? `在 <a href="${P.keyUrl}" target="_blank" rel="noopener noreferrer">${esc(P.name)} 控制台</a> 申请 Key。` : ''}${P.note ? ' ' + esc(P.note) : ''}</p>
       <div class="grid" style="margin-top:10px">
-        <label>模型<input id="byok-model" type="text" list="byok-model-list" autocomplete="off" spellcheck="false" value="${esc(model)}" placeholder="先点“拉取模型列表”再选，或手动填"></label>
+        <label>模型<input id="byok-model" type="text" list="byok-model-list" autocomplete="off" spellcheck="false" value="${esc(model || '')}" placeholder="${P.noList ? '手动填模型 ID' : '先点“拉取模型列表”再选，或手动填'}"></label>
         <datalist id="byok-model-list">${byokModels.map((m) => `<option value="${esc(m)}">`).join('')}</datalist>
       </div>
       <div class="row">
-        <button class="btn small ghost" id="byok-list" type="button">用这个 Key 拉取模型列表（测试连接，不耗 Token）</button>
+        <button class="btn small ghost" id="byok-list" type="button" ${P.noList ? 'disabled' : ''}>${P.noList ? '这家不提供模型列表，请手动填' : '用这个 Key 拉取模型列表（测试连接，不耗 Token）'}</button>
         <button class="btn small" id="byok-save" type="button">保存到本浏览器</button>
         <button class="btn small ghost" id="byok-del" type="button" ${k ? '' : 'disabled'}>删除 Key</button>
       </div>
       <p class="muted" id="byok-msg" style="margin:6px 0 0">${byokModels.length ? `拉到 ${byokModels.length} 个可用模型，点模型框选择。` : ''}</p>`;
-    $('byok-provider').onchange = () => { byokModels = []; $('byok-model').value = ''; renderByok(); };
-    const keyFor = (p) => { const v = $('byok-key').value.trim(); return v || (k && k.provider === p ? k.key : ''); };
+    $('byok-provider').onchange = () => { byokModels = []; $('byok-model').value = ''; ['byok-cname', 'byok-cbase'].forEach((id) => { if ($(id)) $(id).remove(); }); renderByok(); };
+    // 表单里的内容；Key 留空且服务商没换时，用已保存的 Key
+    const draft = () => {
+      const p = $('byok-provider').value;
+      const d = { provider: p, key: $('byok-key').value.trim() || (k && k.provider === p ? k.key : ''), model: $('byok-model').value.trim() };
+      if (p === 'custom') { d.name = cleanName($('byok-cname').value); d.baseUrl = cleanBaseUrl($('byok-cbase').value); }
+      return d;
+    };
+    const customErr = (d) => (d.provider !== 'custom' ? '' : !d.name ? '请填服务商名称' : !d.baseUrl ? '接口地址要以 https:// 开头，不能带 ? 参数' : '');
     $('byok-list').onclick = async () => {
-      const p = $('byok-provider').value, key = keyFor(p);
-      if (!validKey(key)) { toast('先粘贴 Key'); return; }
-      const keep = { model: $('byok-model').value, key: $('byok-key').value };
-      $('byok-msg').textContent = '正在用你的 Key 直接连 ' + PROVIDERS[p].name + '…';
+      const d = draft();
+      if (!validKey(d.key)) { toast('先粘贴 Key'); return; }
+      const ce = customErr(d); if (ce) { toast(ce); return; }
+      const keepKey = $('byok-key').value;
+      $('byok-msg').textContent = '正在用你的 Key 直接连 ' + (d.provider === 'custom' ? d.name : PROVIDERS[d.provider].name) + '…';
       try {
-        byokModels = await listModels(p, key);
-        renderByok(); $('byok-key').value = keep.key; $('byok-model').value = keep.model;
+        byokModels = await listModels(d);
+        renderByok(); $('byok-key').value = keepKey;
         if (!byokModels.length) $('byok-msg').textContent = '连上了，但没有拉到可用模型，请手动填模型名。';
       } catch (e) { $('byok-msg').textContent = '没连上：' + e.message; }
     };
     $('byok-save').onclick = () => {
-      const p = $('byok-provider').value, key = keyFor(p), m = $('byok-model').value.trim();
-      if (!validKey(key)) { toast('Key 看起来不对（不能有空格，长度 10–400）'); return; }
-      if (!MODEL_RE.test(m)) { toast('请填模型名（字母、数字、点、横线）'); return; }
-      localStorage.setItem(BYOK_KEY, JSON.stringify({ provider: p, model: m, key, savedAt: new Date().toISOString() }));
+      const d = draft();
+      if (!validKey(d.key)) { toast('Key 看起来不对（不能有空格，长度 10–400）'); return; }
+      const ce = customErr(d); if (ce) { toast(ce); return; }
+      if (!MODEL_RE.test(d.model)) { toast('请填模型名（字母、数字、点、横线、斜杠）'); return; }
+      localStorage.setItem(BYOK_KEY, JSON.stringify({ ...d, savedAt: new Date().toISOString() }));
       byokModels = []; data.aiConsent = false; saveData(); renderAll(); // 换了服务商要重新同意
       toast('Key 已保存在这个浏览器里，没有上传');
     };
