@@ -198,7 +198,21 @@
     return { ym, s: stats(list) };
   }
 
+  // AI 周复盘的提示词（BYOK：浏览器用用户自己的 Key 直接发给服务商）
+  const AI_SYSTEM_PROMPT = [
+    '你是摆摊账本的复盘助手。只根据用户给的记录（日期、碗数、单价、收入、变动成本、净利、时薪）写复盘。',
+    '输出正好三句话，每句一行，以“1. ”“2. ”“3. ”开头，每句都要带具体数字，并注明出处（哪几天的记录）。',
+    '第 1 句：最近 7 天平均日净利和之前几天比，是涨了还是跌了、差多少元。',
+    '第 2 句：主要原因是碗数变了、每碗变动成本变了，还是单价变了，给出前后数字。',
+    '第 3 句：下一周先查什么。如果连续下滑，只说“先查是碗数掉了还是用料涨了”。',
+    '红线：不编市场价、批发价或行业数据；不说某个品类能赚多少；不建议换品、换点位、换品牌；不给投资、法律、医疗建议。',
+    '记录里没有的数字不要写。记录不足以下结论时直接说明“记录天数不够，先继续记”。',
+  ].join('\n');
+  const aiUserMessage = (records) => '我最近的记录（JSON，金额单位元）：\n' + JSON.stringify(records);
+  const parseAiLines = (text) => String(text).split(/\n+/).map((l) => l.replace(/^\s*\d+[.、)]\s*/, '').trim()).filter(Boolean).slice(0, 6);
+
   const api = {
+    AI_SYSTEM_PROMPT, aiUserMessage, parseAiLines,
     DEFAULT_SETTINGS, FREE_DAYS, DECLINE_ADVICE, clone, r2, fmtMoney, fmt1, fmtPct, qtyText, perBowlText, varPerBowl, fixedTotal,
     calcDay, makeRecord, parseDate, toDateStr, addDays, weekStart, md, stats, inRange, weeklyReview, driverOf, driverText,
     localReview, scenario, purchaseList, pricingTest, monthReport,

@@ -3,6 +3,9 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<!-- 只允许连自己的服务端和三家 AI 服务商：即使页面被注入脚本，Key 也发不到别处 -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://api.openai.com https://api.anthropic.com https://generativelanguage.googleapis.com; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
 <title>摆摊每日算账助手（拉面版）</title>
 <style>
   :root { --bg:#f6f4ef; --card:#fff; --ink:#222; --muted:#6b6b6b; --line:#e6e1d6; --brand:#c2410c; --brand2:#ea580c; --ok:#15803d; --bad:#dc2626; --ali:#1677ff; }
@@ -84,6 +87,7 @@
       <button id="mode-local" type="button">本地模式</button>
       <button id="mode-ai" type="button">AI 模式</button>
     </div>
+    <button class="btn small ghost" id="btn-goto-byok" type="button">AI Key 设置</button>
     <div id="mode-hint" class="modehint"></div>
   </div>
 </header>
@@ -101,6 +105,7 @@
         <li><b>本地存只是方便，不是云同步。</b>同一个浏览器再打开直接就是解锁状态，不用每次输码。清浏览器数据、换设备，都需要“输解锁码 + 导入文件”。本应用没有自动云同步。</li>
       </ol>
       <p class="muted" style="margin:8px 0 0">本地模式下账本不离开浏览器。只有付款、输入解锁码、打开页面核对解锁状态时，会把解锁码（不含账本）发给服务端，由服务端向支付宝核对。</p>
+      <p class="muted" style="margin:6px 0 0">AI 复盘用你自己的 API Key（Gemini / Claude / OpenAI）。Key 只存在这个浏览器里，不上传、不经过我们的服务器，也不会写进导出文件，随时能删。我们不提供 AI 算力，Token 费用由你的服务商账户结算。</p>
     </details>
   </section>
 
@@ -187,6 +192,19 @@
     <div id="month-box"></div>
   </section>
 
+  <!-- BYOK -->
+  <section class="card" id="sec-byok">
+    <h2>AI Key 设置（自带 Key） <span class="tag pro">Pro 使用</span></h2>
+    <ul class="muted" style="margin:0 0 10px;padding-left:18px">
+      <li>Key 只存在这个浏览器（localStorage），不上传、不经过我们的服务器，不写进导出的 JSON。</li>
+      <li>点“生成 AI 复盘”时，浏览器直接把最近 14 天的日期和数字发给你选的服务商。</li>
+      <li>Pro 版是软件解锁，不含 AI Token。用你自己的 Key 不限次数，费用由你的服务商账户结算。</li>
+      <li>没有 Key 时，AI 复盘用本地模板生成；进货清单、定价测算、多摊位、月报一直是本地算。</li>
+      <li>别在公用电脑上保存 Key；用完点“删除 Key”。</li>
+    </ul>
+    <div id="byok-box"></div>
+  </section>
+
   <!-- 付费解锁 -->
   <section class="card" id="sec-pay">
     <h2>付费解锁（一次买断，用支付宝付）</h2>
@@ -202,11 +220,11 @@
       </div>
       <div class="tier" id="tier-pro">
         <h3>Pro 版</h3><div class="price" id="price-pro">¥19.9</div>
-        <ul><li>包含基础版全部功能</li><li>AI 周复盘、进货清单、定价测算</li><li>多摊位对比（最多 3 个）</li><li>月度报表（打印 / 存 PDF）</li><li>AI 模式：每月 10 次在线 AI 复盘</li></ul>
+        <ul><li>包含基础版全部功能</li><li>AI 周复盘、进货清单、定价测算</li><li>多摊位对比（最多 3 个）</li><li>月度报表（打印 / 存 PDF）</li><li>AI 模式：用你自己的 Key（Gemini / Claude / OpenAI），不限次数；不含 AI Token</li></ul>
         <button class="btn ali" id="buy-pro" type="button">用支付宝买 Pro 版</button>
       </div>
     </div>
-    <p class="muted" id="pay-note">价格以支付宝付款页为准。AI 模式需联网；服务端没接通在线 AI 时，自动用本地规则版生成并在页面注明。</p>
+    <p class="muted" id="pay-note">价格以支付宝付款页为准，一次买断不续费。Pro 版是软件解锁，不含 AI Token。</p>
     <div id="owned-codes"></div>
     <div style="margin-top:12px">
       <label>换了浏览器？输入解锁码恢复
@@ -268,9 +286,9 @@
   const C = window.LedgerCore;
   const DATA_KEY = 'stall_ledger_data_v1';
   const ENT_KEY = 'stall_ledger_entitlement_v1';
-  const AI_USE_KEY = 'stall_ledger_ai_usage_v1';
-  const AI_LIMIT = 10;
+  const BYOK_KEY = 'stall_ledger_byok_v1'; // 用户自己的 AI Key，只存本地，不进导出文件
   const MAX_STALLS = 3;
+  localStorage.removeItem('stall_ledger_ai_usage_v1'); // 旧版的月度次数，BYOK 后不限次数
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const money = (n) => C.fmtMoney(n) + ' 元';
@@ -319,8 +337,9 @@
   function renderMode() {
     $('mode-local').classList.toggle('on', data.mode !== 'ai');
     $('mode-ai').classList.toggle('on', data.mode === 'ai');
+    const k = loadByok();
     $('mode-hint').textContent = data.mode === 'ai'
-      ? 'AI 模式：只在你点“生成 AI 复盘”时联网，只传日期和数字，不传姓名、地址、电话、摊位名。'
+      ? `AI 模式：只在你点“生成 AI 复盘”时，用你自己的 Key 从浏览器直接发给 ${k ? PROVIDERS[k.provider].name : 'AI 服务商'}，只传日期和数字，不经过我们的服务器。`
       : '本地模式：账本只在这个浏览器里计算和保存，不联网、不上传。';
     const t = tier();
     const b = $('tier-badge');
@@ -330,7 +349,9 @@
   $('mode-local').onclick = () => { data.mode = 'local'; saveData(); renderAll(); };
   $('mode-ai').onclick = () => {
     if (!hasPro()) { toast('AI 模式是 Pro 版功能'); return; }
-    if (!confirm('AI 模式需要联网，只传你已记的数字和日期，不传姓名、地址、电话，点同意才传。\n\n点“确定”表示同意。')) return;
+    const k = loadByok();
+    if (!k) { toast('先在“AI Key 设置”里粘贴你自己的 Key'); $('sec-byok').scrollIntoView({ behavior: 'smooth' }); return; }
+    if (!confirm(`AI 模式需要联网，只传你已记的数字和日期，不传姓名、地址、电话，点同意才传。\n\n数据用你自己的 Key，从你的浏览器直接发给 ${PROVIDERS[k.provider].name}（模型 ${k.model}），不经过我们的服务器，费用由你的服务商账户结算。\n\n点“确定”表示同意。`)) return;
     data.mode = 'ai'; data.aiConsent = true; saveData(); renderAll();
   };
 
@@ -489,12 +510,83 @@
     scen[k] = v; renderScen();
   });
 
-  // ---------------- ⑥ AI 周复盘 ----------------
-  function aiUsage() {
-    const m = today().slice(0, 7);
-    try { const u = JSON.parse(localStorage.getItem(AI_USE_KEY)); if (u && u.month === m) return u; } catch (e) { /* ignore */ }
-    return { month: m, count: 0 };
+  // ---------------- ⑥ AI 周复盘（BYOK：用户自己的 Key，浏览器直连服务商） ----------------
+  const PROVIDERS = {
+    gemini: { name: 'Gemini（Google）', keyUrl: 'https://aistudio.google.com/apikey' },
+    claude: { name: 'Claude（Anthropic）', keyUrl: 'https://platform.claude.com/' },
+    openai: { name: 'OpenAI', keyUrl: 'https://platform.openai.com/api-keys' },
+  };
+  const MODEL_RE = /^[A-Za-z0-9._:-]{1,100}$/;
+  const validKey = (k) => typeof k === 'string' && k.length >= 10 && k.length <= 400 && !/\s/.test(k);
+  function loadByok() {
+    try {
+      const k = JSON.parse(localStorage.getItem(BYOK_KEY));
+      if (k && PROVIDERS[k.provider] && validKey(k.key) && MODEL_RE.test(k.model || '')) return k;
+    } catch (e) { /* ignore */ }
+    return null;
   }
+  const maskKey = (k) => '••••' + k.slice(-4);
+
+  async function providerFetch(url, opts) {
+    const ctrl = new AbortController();
+    const t = setTimeout(() => ctrl.abort(), 45000);
+    let r;
+    try { r = await fetch(url, { ...opts, signal: ctrl.signal, referrerPolicy: 'no-referrer', credentials: 'omit' }); }
+    catch (e) { throw new Error(e.name === 'AbortError' ? '服务商响应超时' : '连不上服务商（检查网络）'); }
+    finally { clearTimeout(t); }
+    if (!r.ok) {
+      const body = await r.text().catch(() => '');
+      const badKey = /api[ _-]?key/i.test(body) && /invalid|not valid/i.test(body); // Gemini 对错误 Key 返回 400
+      const m = r.status === 401 || r.status === 403 || badKey ? 'Key 无效或没有权限'
+        : r.status === 429 ? '服务商限流或账户额度不足'
+        : r.status === 404 ? '模型名不对或这个 Key 用不了这个模型'
+        : r.status === 400 ? '请求被服务商拒绝（检查模型名）' : '服务商返回错误 ' + r.status;
+      throw new Error(m);
+    }
+    return r.json();
+  }
+  const claudeHeaders = (key) => ({ 'x-api-key': key, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true', 'content-type': 'application/json' });
+
+  // 用 Key 拉模型列表（不消耗 Token，也当“测试连接”）
+  async function listModels(provider, key) {
+    if (provider === 'openai') {
+      const j = await providerFetch('https://api.openai.com/v1/models', { headers: { Authorization: 'Bearer ' + key } });
+      return (j.data || []).map((m) => m.id).filter((id) => !/embed|tts|whisper|dall|image|audio|realtime|moderation|transcribe|davinci|babbage|search|sora/i.test(id)).sort();
+    }
+    if (provider === 'claude') {
+      const j = await providerFetch('https://api.anthropic.com/v1/models?limit=100', { headers: claudeHeaders(key) });
+      return (j.data || []).map((m) => m.id);
+    }
+    const j = await providerFetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000', { headers: { 'x-goog-api-key': key } });
+    return (j.models || []).filter((m) => (m.supportedGenerationMethods || []).includes('generateContent')).map((m) => String(m.name).replace(/^models\//, ''));
+  }
+
+  async function callProvider(k, system, user) {
+    let text = '';
+    if (k.provider === 'openai') {
+      const j = await providerFetch('https://api.openai.com/v1/chat/completions', {
+        method: 'POST', headers: { Authorization: 'Bearer ' + k.key, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ model: k.model, messages: [{ role: 'system', content: system }, { role: 'user', content: user }] }),
+      });
+      text = j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content;
+    } else if (k.provider === 'claude') {
+      const j = await providerFetch('https://api.anthropic.com/v1/messages', {
+        method: 'POST', headers: claudeHeaders(k.key),
+        body: JSON.stringify({ model: k.model, max_tokens: 1024, system, messages: [{ role: 'user', content: user }] }),
+      });
+      text = (j.content || []).filter((c) => c.type === 'text').map((c) => c.text).join('\n');
+    } else {
+      const j = await providerFetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(k.model)}:generateContent`, {
+        method: 'POST', headers: { 'x-goog-api-key': k.key, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ systemInstruction: { parts: [{ text: system }] }, contents: [{ role: 'user', parts: [{ text: user }] }] }),
+      });
+      const c = j.candidates && j.candidates[0];
+      text = c && c.content && (c.content.parts || []).map((p) => p.text || '').join('\n');
+    }
+    if (typeof text !== 'string' || !text.trim()) throw new Error('服务商没有返回内容');
+    return text.trim().slice(0, 1500);
+  }
+
   // AI 模式上传的内容：最近 14 天（到所选周日为止）的日期和数字，没有任何名字
   function aiPayload() {
     const end = C.addDays(curWeek(), 7);
@@ -506,44 +598,94 @@
   let aiResult = null;
   function renderAi() {
     if (!hasPro()) { $('ai-box').innerHTML = lockBox('pro'); return; }
-    const ai = data.mode === 'ai';
-    const u = aiUsage();
-    let html = `<p class="muted" style="margin-top:0">${ai ? `AI 模式：点按钮才上传 ${curWeek()} 这一周及前一周（最多 14 天）的日期和数字。本月已用 ${u.count} / ${AI_LIMIT} 次。` : `本地模式：用本地规则读 ${curWeek()} 这一周和上周的记录，生成三句复盘，不联网。`}</p>
-      <button class="btn" id="btn-ai" type="button">${ai ? '生成 AI 复盘（联网）' : '生成周复盘（本地规则版）'}</button>`;
+    const k = loadByok();
+    const ai = data.mode === 'ai' && !!k;
+    const desc = ai
+      ? `AI 模式：点按钮才用你自己的 Key，把 ${curWeek()} 这一周及前一周（最多 14 天）的日期和数字从浏览器直接发给 ${PROVIDERS[k.provider].name}（${esc(k.model)}），不经过我们的服务器，不限次数。`
+      : `本地模式：用本地模板读 ${curWeek()} 这一周和上周的记录，生成三句复盘，不联网。`
+        + (k ? ' 想用你的 Key 生成，切到顶部“AI 模式”。' : ' 还没有填 Key，可以去“AI Key 设置”填你自己的 Key。');
+    let html = `<p class="muted" style="margin-top:0">${desc}</p>
+      <button class="btn" id="btn-ai" type="button">${ai ? '生成 AI 复盘（用我的 Key）' : '生成周复盘（本地模板）'}</button>`;
     if (aiResult) {
-      html += `<div class="alert ${aiResult.kind === 'online' ? 'info' : 'ok'}" style="margin-top:10px"><b>${aiResult.title}</b><ol class="review">${aiResult.lines.map((l) => `<li>${esc(l)}</li>`).join('')}</ol>${aiResult.note ? `<div class="muted">${esc(aiResult.note)}</div>` : ''}</div>`;
-      if (aiResult.sent) html += `<details style="margin-top:6px"><summary>本次上传了什么</summary><pre style="font-size:12px;white-space:pre-wrap">${esc(JSON.stringify(aiResult.sent, null, 1))}</pre></details>`;
+      html += `<div class="alert ${aiResult.kind === 'online' ? 'info' : 'ok'}" style="margin-top:10px"><b>${esc(aiResult.title)}</b><ol class="review">${aiResult.lines.map((l) => `<li>${esc(l)}</li>`).join('')}</ol>${aiResult.note ? `<div class="muted">${esc(aiResult.note)}</div>` : ''}</div>`;
+      if (aiResult.sent) html += `<details style="margin-top:6px"><summary>本次发给服务商的内容</summary><pre style="font-size:12px;white-space:pre-wrap">${esc(JSON.stringify(aiResult.sent, null, 1))}</pre></details>`;
     }
     $('ai-box').innerHTML = html;
     $('btn-ai').onclick = generateAi;
   }
   function localAi(note) {
     const r = C.localReview(stallRecords(), curWeek());
-    aiResult = { kind: 'local', title: `周复盘（本地规则版，${r.wr.cur.from} 至 ${r.wr.cur.to}）`, lines: r.sentences, note };
+    aiResult = { kind: 'local', title: `周复盘（本地模板，${r.wr.cur.from} 至 ${r.wr.cur.to}）`, lines: r.sentences, note };
     renderAi();
   }
   async function generateAi() {
-    if (data.mode !== 'ai') { localAi(''); return; }
+    const k = loadByok();
+    if (data.mode !== 'ai' || !k) { localAi(''); return; }
     if (!data.aiConsent) { toast('请先在顶部切换 AI 模式并同意'); return; }
     const records = aiPayload();
     if (!records.length) { toast('这两周没有记录，没法生成'); return; }
-    const u = aiUsage();
-    if (u.count >= AI_LIMIT) { toast('本月次数用完，下月恢复'); return; }
     const btn = $('btn-ai'); btn.disabled = true; btn.textContent = '生成中…';
     try {
-      const r = await fetch('/api/ai-review', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code: ent.codes.pro, records }) });
-      const j = await r.json().catch(() => ({}));
-      if (r.ok && j.text) {
-        u.count += 1; localStorage.setItem(AI_USE_KEY, JSON.stringify(u));
-        const lines = j.text.split(/\n+/).map((l) => l.replace(/^\s*\d+[.、)]\s*/, '').trim()).filter(Boolean);
-        aiResult = { kind: 'online', title: `AI 复盘（在线 AI 读了 ${records.length} 天记录）`, lines, note: 'AI 结论只基于你上传的数字，仅供参考，以你自己判断为准。', sent: records };
-        renderAi();
-      } else if (r.status === 429) { toast('本月次数用完，下月恢复'); renderAi(); }
-      else if (j.error === 'ai_not_configured') localAi('在线 AI 暂未接通，以上为本地规则版（没有上传任何数据）。');
-      else if (j.error === 'pro_required') { toast('服务端没有核对到 Pro 版付款'); renderAi(); }
-      else localAi('在线 AI 这次没有成功，以上为本地规则版。');
-    } catch (e) { localAi('网络不通，以上为本地规则版（没有上传任何数据）。'); }
+      const text = await callProvider(k, C.AI_SYSTEM_PROMPT, C.aiUserMessage(records));
+      aiResult = { kind: 'online', title: `AI 复盘（${PROVIDERS[k.provider].name} · ${k.model}，读了 ${records.length} 天记录）`, lines: C.parseAiLines(text), note: '用你自己的 Key 生成，结论只基于你发出的数字，仅供参考，以你自己判断为准。', sent: records };
+      renderAi();
+    } catch (e) {
+      localAi(`在线 AI 这次没成功（${e.message}），以上为本地模板生成。`);
+    }
   }
+
+  // ---------------- AI Key 设置（BYOK） ----------------
+  let byokModels = []; // 拉到的模型列表（只在内存里）
+  function renderByok() {
+    const k = loadByok();
+    const prov = ($('byok-provider') && $('byok-provider').value) || (k ? k.provider : 'gemini');
+    const model = ($('byok-model') && $('byok-model').value) || (k && k.provider === prov ? k.model : '');
+    $('byok-box').innerHTML = `
+      ${k ? `<div class="alert ok" style="margin-top:0">已保存：${PROVIDERS[k.provider].name} · 模型 ${esc(k.model)} · Key ${esc(maskKey(k.key))}（只在这个浏览器里）</div>` : '<div class="alert info" style="margin-top:0">还没有保存 Key。没有 Key 时 AI 复盘用本地模板。</div>'}
+      <div class="grid" style="margin-top:10px">
+        <label>服务商<select id="byok-provider">${Object.entries(PROVIDERS).map(([id, p]) => `<option value="${id}" ${id === prov ? 'selected' : ''}>${p.name}</option>`).join('')}</select></label>
+        <label>你的 API Key<input id="byok-key" type="password" autocomplete="off" spellcheck="false" placeholder="${k && k.provider === prov ? '已保存，留空就不改' : '粘贴你自己的 Key'}"></label>
+      </div>
+      <p class="muted" style="margin:4px 0 0">在 <a href="${PROVIDERS[prov].keyUrl}" target="_blank" rel="noopener noreferrer">${PROVIDERS[prov].name} 控制台</a> 申请 Key。</p>
+      <div class="grid" style="margin-top:10px">
+        <label>模型<input id="byok-model" type="text" list="byok-model-list" autocomplete="off" spellcheck="false" value="${esc(model)}" placeholder="先点“拉取模型列表”再选，或手动填"></label>
+        <datalist id="byok-model-list">${byokModels.map((m) => `<option value="${esc(m)}">`).join('')}</datalist>
+      </div>
+      <div class="row">
+        <button class="btn small ghost" id="byok-list" type="button">用这个 Key 拉取模型列表（测试连接，不耗 Token）</button>
+        <button class="btn small" id="byok-save" type="button">保存到本浏览器</button>
+        <button class="btn small ghost" id="byok-del" type="button" ${k ? '' : 'disabled'}>删除 Key</button>
+      </div>
+      <p class="muted" id="byok-msg" style="margin:6px 0 0">${byokModels.length ? `拉到 ${byokModels.length} 个可用模型，点模型框选择。` : ''}</p>`;
+    $('byok-provider').onchange = () => { byokModels = []; $('byok-model').value = ''; renderByok(); };
+    const keyFor = (p) => { const v = $('byok-key').value.trim(); return v || (k && k.provider === p ? k.key : ''); };
+    $('byok-list').onclick = async () => {
+      const p = $('byok-provider').value, key = keyFor(p);
+      if (!validKey(key)) { toast('先粘贴 Key'); return; }
+      const keep = { model: $('byok-model').value, key: $('byok-key').value };
+      $('byok-msg').textContent = '正在用你的 Key 直接连 ' + PROVIDERS[p].name + '…';
+      try {
+        byokModels = await listModels(p, key);
+        renderByok(); $('byok-key').value = keep.key; $('byok-model').value = keep.model;
+        if (!byokModels.length) $('byok-msg').textContent = '连上了，但没有拉到可用模型，请手动填模型名。';
+      } catch (e) { $('byok-msg').textContent = '没连上：' + e.message; }
+    };
+    $('byok-save').onclick = () => {
+      const p = $('byok-provider').value, key = keyFor(p), m = $('byok-model').value.trim();
+      if (!validKey(key)) { toast('Key 看起来不对（不能有空格，长度 10–400）'); return; }
+      if (!MODEL_RE.test(m)) { toast('请填模型名（字母、数字、点、横线）'); return; }
+      localStorage.setItem(BYOK_KEY, JSON.stringify({ provider: p, model: m, key, savedAt: new Date().toISOString() }));
+      byokModels = []; data.aiConsent = false; saveData(); renderAll(); // 换了服务商要重新同意
+      toast('Key 已保存在这个浏览器里，没有上传');
+    };
+    $('byok-del').onclick = () => {
+      if (!confirm('从这个浏览器删除你的 API Key？')) return;
+      localStorage.removeItem(BYOK_KEY);
+      byokModels = []; data.mode = 'local'; data.aiConsent = false; aiResult = null; saveData(); renderAll();
+      toast('Key 已删除，已切回本地模式');
+    };
+  }
+  $('btn-goto-byok').onclick = () => $('sec-byok').scrollIntoView({ behavior: 'smooth' });
 
   // ---------------- ⑦ 进货清单 ----------------
   let buy = { perDay: 80, days: 7 };
@@ -701,7 +843,7 @@
       btn.textContent = owned ? '已解锁' : !p ? '正在查询…' : p.ready ? `用支付宝买${TIER_NAME[k]}` : '暂时无法购买';
     }
     const reasons = ['basic', 'pro'].filter((k) => products[k] && !products[k].ready).map((k) => `${TIER_NAME[k]}：${products[k].reason}`);
-    $('pay-note').textContent = '价格以支付宝付款页为准，一次买断不续费。AI 模式需联网；服务端没接通在线 AI 时，自动用本地规则版生成并在页面注明。'
+    $('pay-note').textContent = '价格以支付宝付款页为准，一次买断不续费。Pro 版是软件解锁，不含 AI Token：AI 复盘用你自己的 Key。'
       + (Object.values(products).some((p) => p.env === 'sandbox') ? ' 当前是支付宝沙箱测试环境，不会产生真实扣款。' : '')
       + (reasons.length ? ` 暂不可买（${reasons.join('，')}）。` : '');
     const owned = ['basic', 'pro'].filter((k) => ent.codes[k]);
@@ -824,10 +966,10 @@
 
   // ---------------- 渲染 ----------------
   function renderAll() {
-    if (!hasPro() && data.mode === 'ai') { data.mode = 'local'; saveData(); }
+    if ((!hasPro() || !loadByok()) && data.mode === 'ai') { data.mode = 'local'; saveData(); }
     if (!hasPro() && data.currentStall !== data.stalls[0].id) { data.currentStall = data.stalls[0].id; saveData(); }
     renderMode(); renderDay(); renderSettings(); renderRecords(); renderWeek(); renderScen();
-    renderAi(); renderBuy(); renderPrice(); renderStalls(); renderMonth(); renderPay(); renderIo();
+    renderAi(); renderBuy(); renderPrice(); renderStalls(); renderMonth(); renderByok(); renderPay(); renderIo();
   }
 
   fillForm();

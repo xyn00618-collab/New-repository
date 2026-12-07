@@ -7,9 +7,9 @@ PAYATHON 第 4 号作品 · Vibe Pay 网页应用。给摆摊的人算每天到�
 ```
 public/index.html   单页前端（记账、周复盘、三档、Pro 工具、付费解锁、导出导入）
 public/core.js      计算核心（纯函数，浏览器和 Node 都能用）
-server.js           支付宝即刻收支付 + 解锁码核对 + AI 周复盘中转；密钥只在这里读环境变量
-api/*.js            Vercel 函数入口（product / entitlement / purchase / ai-review），都指向 server.js
-vercel.json         静态目录 public；ai-review 函数最长 30 秒
+server.js           支付宝即刻收支付 + 解锁码核对；支付密钥只在这里读环境变量。不碰 AI
+api/*.js            Vercel 函数入口（product / entitlement / purchase），都指向 server.js
+vercel.json         静态目录 public
 ```
 
 ## 运行
@@ -24,7 +24,7 @@ npm start     # http://localhost:3000
 | --- | --- | --- |
 | 免费版 | 0 | 记 7 天（演示数据不算）；单日三笔账；当日用料明细 |
 | 基础版 | 9.9 一次买断 | 无限记、周复盘、三档对比、导出 / 导入 JSON、解锁码恢复 |
-| Pro 版 | 19.9 一次买断 | 基础版全部 + AI 周复盘、进货清单、定价测算、多摊位对比（最多 3 个）、月度报表（打印 / 存 PDF）、AI 模式每月 10 次 |
+| Pro 版 | 19.9 一次买断 | 基础版全部 + AI 周复盘、进货清单、定价测算、多摊位对比（最多 3 个）、月度报表（打印 / 存 PDF）、AI 模式。软件解锁，**不含 AI Token**：AI 复盘用用户自己的 Key，不限次数 |
 
 ## 解锁码怎么工作
 - 点购买时，浏览器随机生成一个码：基础版 `9LM` + 8 位数字，Pro 版 `2LM` + 8 位数字。这个码就是即刻收接口里的 `external_buyer_id`（服务端加前缀 `stall-ledger-`）。
@@ -33,12 +33,16 @@ npm start     # http://localhost:3000
 - 同一浏览器再打开，直接按本地保存的码解锁，后台再向服务端核对；服务端明确说没买会取消解锁，网络不通则保持。
 - **为什么不用“交易号后 8 位”**：即刻收的 `purchase.consult` 只返回 `decision`，不返回支付宝交易号，服务端拿不到交易号，也就没法核对用户输入的交易号。用“付款前生成的码”作为购买身份，可以每次都向支付宝核对。
 
-## 双模式
+## 双模式 + 自带 Key（BYOK）
 - **本地模式（默认）**：账本只在浏览器里计算和保存。只有付款、输入解锁码、打开页面核对时，会把解锁码（不含账本）发给服务端。
-- **AI 模式（Pro）**：切换时先弹确认。只在点“生成 AI 复盘”时上传一次：最近 14 天的日期、碗数、单价、收入、变动成本、净利、时薪。不传摊位名或任何个人信息。服务端先核对 Pro 解锁码，再调 AI；AI Key 只在服务端环境变量里。
-- 没配 `AI_API_KEY` / `AI_MODEL` 时，接口返回 `ai_not_configured`，页面自动用本地规则版生成，并注明“在线 AI 暂未接通”。
-- 进货清单和定价测算两种模式都用本地规则算，不交给 AI，避免 AI 算错数字。
-- 每月 10 次：页面本地计数，服务端另有内存计数兜底（函数冷启动会清零，不是严格限额）。
+- **AI Key 设置**：用户选服务商（Gemini / Claude / OpenAI），粘贴自己的 API Key，可用这个 Key 拉取模型列表（不耗 Token，顺便测试连接），选模型后保存。
+  - Key 只存在这个浏览器的 localStorage（`stall_ledger_byok_v1`），不上传、不经过我们的服务器，不写进导出的 JSON。点“删除 Key”立即清掉，并切回本地模式。
+  - 页面加了 CSP：`connect-src` 只允许本站和 `api.openai.com`、`api.anthropic.com`、`generativelanguage.googleapis.com`，Key 发不到别的地方。
+- **AI 模式（Pro + 已填 Key）**：切换时先弹确认，写明发给哪家、用哪个模型。只在点“生成 AI 复盘”时，浏览器直接请求服务商一次，内容是最近 14 天的日期、碗数、单价、收入、变动成本、净利、时薪；不传摊位名或任何个人信息。页面可以展开看“本次发给服务商的内容”。
+- 我们不提供 AI 算力，也不限次数，Token 费用由用户自己的服务商账户结算。
+- 没有 Key、或服务商报错（Key 无效、限流、模型名不对、网络不通）时，AI 复盘自动用本地模板生成，并写明原因。
+- 进货清单、定价测算、多摊位对比、月度报表永远是本地算，不用 Key。
+- 三家都支持浏览器直接调用（已用预检请求确认 CORS）；Claude 需要带 `anthropic-dangerous-direct-browser-access: true` 头，代码里已带。
 
 ## 配置（环境变量，见 `.env.example`）
 | 变量 | 说明 |
@@ -47,7 +51,6 @@ npm start     # http://localhost:3000
 | `LEDGER_BASIC_PRODUCT_ID` | 在“即刻收”**新建**的 9.9 永久买断商品 ID。不要填 1 号的商品 |
 | `LEDGER_PRO_PRODUCT_ID` | 新建的 19.9 永久买断商品 ID。不填则 Pro 按钮置灰 |
 | `PUBLIC_BASE_URL` | 本应用的公网地址，付款后跳回这里 |
-| `AI_API_KEY` / `AI_MODEL` / `AI_BASE_URL` | 可选，OpenAI 兼容的 chat/completions 接口 |
 
 两档必须是两个商品：买断商品的 `purchase.consult` 结果不区分档位，同一个商品里放两档就分不出用户买的是哪档。
 

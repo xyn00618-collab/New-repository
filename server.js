@@ -1,14 +1,14 @@
 /**
  * 摆摊每日算账助手 - 服务端
  *
- * 账本数据不经过这里。服务端只做三件事：
+ * 账本数据和用户的 AI Key 都不经过这里。服务端只做两件事：
  *   1. 支付：支付宝 AI 付 · Vibe Pay · 即刻收 · 直连模式 · 永久买断（ONE_TIME）
  *      官方文档：https://aipay.alipay.com/docs/vibe-pay/nowpay/direct/nowpay-direct.md
  *      alipay.aipay.nowpaydirect.charge.query     查商品是否可售、价格
  *      alipay.aipay.nowpaydirect.purchase.consult 查是否已买断；没买则返回支付宝托管购买入口
  *   2. 解锁码：解锁码本身就是 external_buyer_id。换浏览器输入同一个码，服务端用它再问一次
  *      purchase.consult，ALLOW 就恢复。即刻收接口不返回支付宝交易号，所以解锁码不从交易号生成。
- *   3. AI 周复盘（Pro）：服务端中转，AI Key 只在环境变量里，前端拿不到。
+ *   AI 周复盘不经过这里：用户在浏览器里填自己的 Key（BYOK），浏览器直接请求 Gemini / Claude / OpenAI。
  *
  * 两档各是一个即刻收商品（买断商品的 consult 结果不区分档位，所以必须分开）：
  *   基础版 9.9  -> LEDGER_BASIC_PRODUCT_ID，解锁码 9LM + 8 位数字
@@ -35,10 +35,6 @@ const PRODUCTS = {
 const ENV_LABEL = process.env.ALIPAY_ENV === 'sandbox' ? 'sandbox' : 'live';
 const PUBLIC_DIR = path.join(__dirname, 'public');
 const DATA_DIR = process.env.DATA_DIR || (process.env.VERCEL ? '/tmp/stall-ledger' : path.join(__dirname, 'data'));
-
-// AI 周复盘（OpenAI 兼容的 chat/completions 接口）
-const AI_BASE_URL = (process.env.AI_BASE_URL || 'https://api.openai.com/v1').replace(/\/$/, '');
-const AI_MONTHLY_LIMIT = 10;
 
 const unescapeKey = (k) => (k || '').replace(/\\n/g, '\n');
 
@@ -68,7 +64,6 @@ const getAlipay = () => {
 
 const alipayConfigured = () => !!(process.env.ALIPAY_APP_ID && process.env.ALIPAY_PRIVATE_KEY && process.env.ALIPAY_PUBLIC_KEY);
 const tierConfigured = (tier) => alipayConfigured() && !!PRODUCTS[tier];
-const aiConfigured = () => !!(process.env.AI_API_KEY && process.env.AI_MODEL);
 
 // ---------- 诊断日志（不含任何密钥） ----------
 const gatewayHost = () => { try { return new URL(process.env.ALIPAY_GATEWAY || 'https://openapi.alipay.com/gateway.do').host; } catch { return 'invalid-gateway-url'; } };
@@ -96,7 +91,6 @@ function logConfigOnce() {
     private_key_type: keyType,
     alipay_public_key_parses: parses(() => crypto.createPublicKey(toPem(process.env.ALIPAY_PUBLIC_KEY || '', 'PUBLIC KEY'))),
     public_base_url: BASE_URL,
-    ai_configured: aiConfigured(),
   }));
 }
 
@@ -208,73 +202,6 @@ function recordPurchase(code) {
   }
 }
 
-// ---------- AI 周复盘 ----------
-// 只接受数字和日期；任何别的字段（名字、地址、电话、摊位名）都会被丢掉
-const num = (v, max) => (typeof v === 'number' && Number.isFinite(v) && Math.abs(v) <= max ? Math.round(v * 100) / 100 : null);
-function cleanRecords(list) {
-  if (!Array.isArray(list) || list.length < 1 || list.length > 14) return null;
-  const out = [];
-  for (const r of list) {
-    if (!r || typeof r.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(r.date)) return null;
-    const row = {
-      date: r.date,
-      bowls: num(r.bowls, 100000),
-      price: num(r.price, 10000),
-      revenue: num(r.revenue, 1e8),
-      variableCost: num(r.variableCost, 1e8),
-      net: num(r.net, 1e8),
-      hourly: num(r.hourly, 1e7),
-    };
-    if (Object.values(row).some((v) => v === null)) return null;
-    out.push(row);
-  }
-  return out;
-}
-
-// 内存里的月度次数（函数冷启动会清零，是兜底；页面上另有本地计数）
-const aiUsage = new Map();
-const monthKey = () => new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 7); // 北京时间月份
-
-const AI_SYSTEM_PROMPT = [
-  '你是摆摊账本的复盘助手。只根据用户给的记录（日期、碗数、单价、收入、变动成本、净利、时薪）写复盘。',
-  '输出正好三句话，每句一行，以“1. ”“2. ”“3. ”开头，每句都要带具体数字，并注明出处（哪几天的记录）。',
-  '第 1 句：最近 7 天平均日净利和之前几天比，是涨了还是跌了、差多少元。',
-  '第 2 句：主要原因是碗数变了、每碗变动成本变了，还是单价变了，给出前后数字。',
-  '第 3 句：下一周先查什么。如果连续下滑，只说“先查是碗数掉了还是用料涨了”。',
-  '红线：不编市场价、批发价或行业数据；不说某个品类能赚多少；不建议换品、换点位、换品牌；不给投资、法律、医疗建议。',
-  '记录里没有的数字不要写。记录不足以下结论时直接说明“记录天数不够，先继续记”。',
-].join('\n');
-
-async function callAi(records) {
-  const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), 25000);
-  try {
-    const r = await fetch(`${AI_BASE_URL}/chat/completions`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${process.env.AI_API_KEY}` },
-      body: JSON.stringify({
-        model: process.env.AI_MODEL,
-        temperature: 0.2,
-        messages: [
-          { role: 'system', content: AI_SYSTEM_PROMPT },
-          { role: 'user', content: '我最近的记录（JSON，金额单位元）：\n' + JSON.stringify(records) },
-        ],
-      }),
-      signal: ctrl.signal,
-    });
-    if (!r.ok) {
-      console.error('[ai-error]', JSON.stringify({ status: r.status, body: (await r.text()).slice(0, 300) }));
-      throw new Error('ai_http_' + r.status);
-    }
-    const data = await r.json();
-    const text = data && data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content;
-    if (typeof text !== 'string' || !text.trim()) throw new Error('ai_empty');
-    return text.trim().slice(0, 1500);
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
 // ---------- HTTP ----------
 function send(res, status, body, type = 'text/plain; charset=utf-8') {
   res.writeHead(status, { 'Content-Type': type, 'Cache-Control': 'no-store' });
@@ -287,7 +214,7 @@ function readJson(req) {
     let data = '';
     req.on('data', (c) => {
       data += c;
-      if (data.length > 20000) reject(new Error('too large'));
+      if (data.length > 10000) reject(new Error('too large'));
     });
     req.on('end', () => {
       try { resolve(JSON.parse(data || '{}')); } catch (e) { reject(e); }
@@ -354,35 +281,7 @@ async function handle(req, res) {
     }
   }
 
-  // 4) AI 周复盘：Pro 解锁码 + 最多 14 天的数字和日期
-  if (req.method === 'POST' && url.pathname === '/api/ai-review') {
-    let body;
-    try { body = await readJson(req); } catch { return json(res, 400, { error: 'bad_json' }); }
-    const code = normalizeCode(body.code);
-    if (!validCode(code) || tierOf(code) !== 'pro') return json(res, 403, { error: 'pro_required' });
-    const records = cleanRecords(body.records);
-    if (!records) return json(res, 400, { error: 'bad_records' });
-    if (!aiConfigured()) return json(res, 503, { error: 'ai_not_configured' });
-    if (!tierConfigured('pro')) return json(res, 503, { error: 'not_configured' });
-    try {
-      const r = await purchaseConsult(code, false);
-      if (r.decision !== 'ALLOW') return json(res, 403, { error: 'pro_required' });
-    } catch (e) {
-      return json(res, 502, { error: 'check_failed' });
-    }
-    const key = `${code}:${monthKey()}`;
-    const used = aiUsage.get(key) || 0;
-    if (used >= AI_MONTHLY_LIMIT) return json(res, 429, { error: 'monthly_limit' });
-    try {
-      const text = await callAi(records);
-      aiUsage.set(key, used + 1);
-      return json(res, 200, { text });
-    } catch (e) {
-      return json(res, 502, { error: 'ai_failed' });
-    }
-  }
-
-  // 5) 静态文件
+  // 4) 静态文件
   if (req.method === 'GET') {
     const rel = url.pathname === '/' ? 'index.html' : url.pathname.slice(1);
     const file = path.normalize(path.join(PUBLIC_DIR, rel));
@@ -400,5 +299,5 @@ module.exports = onRequest;
 
 if (require.main === module) {
   http.createServer(onRequest).listen(PORT, () =>
-    console.log(`摆摊每日算账助手 ${BASE_URL}  基础版: ${tierConfigured('basic') ? '已配置' : '未配置'}  Pro: ${tierConfigured('pro') ? '已配置' : '未配置'}  AI: ${aiConfigured() ? '已配置' : '未配置'}`));
+    console.log(`摆摊每日算账助手 ${BASE_URL}  基础版: ${tierConfigured('basic') ? '已配置' : '未配置'}  Pro: ${tierConfigured('pro') ? '已配置' : '未配置'}`));
 }

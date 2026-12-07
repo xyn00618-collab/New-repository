@@ -1,8 +1,5 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "outputDirectory": "public",
-  "buildCommand": null,
-  "functions": {
-    "api/ai-review.js": { "maxDuration": 30 }
-  }
+  "buildCommand": null
 }
