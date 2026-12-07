@@ -1,866 +1,840 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>账单到期小管家 - 留学生专属</title>
-    <script src="https://cdn.tailwindcss.com"></script>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <style>
-        body {
-            font-family: 'Inter', -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
-            background-color: #f8fafc;
-        }
-        /* 自定义滚动条隐藏，保持移动端清爽 */
-        .no-scrollbar::-webkit-scrollbar {
-            display: none;
-        }
-        .no-scrollbar {
-            -ms-overflow-style: none;
-            scrollbar-width: none;
-        }
-    </style>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>摆摊每日算账助手（拉面版）</title>
+<style>
+  :root { --bg:#f6f4ef; --card:#fff; --ink:#222; --muted:#6b6b6b; --line:#e6e1d6; --brand:#c2410c; --brand2:#ea580c; --ok:#15803d; --bad:#dc2626; --ali:#1677ff; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif; background:var(--bg); color:var(--ink); line-height:1.55; }
+  header { position:sticky; top:0; z-index:20; background:#fff; border-bottom:1px solid var(--line); }
+  .bar { max-width:780px; margin:0 auto; padding:10px 14px; display:flex; flex-wrap:wrap; gap:8px; align-items:center; justify-content:space-between; }
+  .bar h1 { font-size:17px; margin:0; }
+  .badge { font-size:12px; padding:2px 8px; border-radius:99px; background:#eee; color:#444; margin-left:6px; vertical-align:2px; }
+  .badge.basic { background:#fff1e6; color:var(--brand); } .badge.pro { background:#1f2937; color:#fde68a; }
+  .modes { display:flex; border:1px solid var(--line); border-radius:99px; overflow:hidden; }
+  .modes button { border:0; background:#fff; padding:5px 12px; font-size:13px; cursor:pointer; color:#555; }
+  .modes button.on { background:var(--brand); color:#fff; }
+  .modehint { width:100%; font-size:12px; color:var(--muted); }
+  main { max-width:780px; margin:0 auto; padding:12px 14px 60px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px; margin:12px 0; }
+  .card h2 { font-size:16px; margin:0 0 10px; display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
+  .card h2 .tag { font-size:11px; font-weight:normal; padding:1px 7px; border-radius:99px; background:#fff1e6; color:var(--brand); }
+  .card h2 .tag.pro { background:#1f2937; color:#fde68a; }
+  .muted { color:var(--muted); font-size:13px; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); gap:10px; }
+  label { font-size:13px; color:#444; display:block; }
+  input, select { width:100%; font-size:16px; padding:8px 10px; border:1px solid #d6d0c4; border-radius:8px; background:#fff; margin-top:3px; }
+  input:focus, select:focus { outline:2px solid #fdba74; border-color:var(--brand2); }
+  button.btn { font-size:15px; padding:9px 14px; border-radius:8px; border:1px solid var(--brand); background:var(--brand); color:#fff; cursor:pointer; }
+  button.btn.ghost { background:#fff; color:var(--brand); }
+  button.btn.ali { background:var(--ali); border-color:var(--ali); }
+  button.btn.small { font-size:13px; padding:5px 10px; }
+  button.btn:disabled { opacity:.5; cursor:not-allowed; }
+  .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-top:10px; }
+  .kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(110px,1fr)); gap:8px; }
+  .kpi { background:#faf8f3; border:1px solid var(--line); border-radius:10px; padding:8px 10px; }
+  .kpi .k { font-size:12px; color:var(--muted); } .kpi .v { font-size:20px; font-weight:700; }
+  .kpi.main { background:#fff7ed; border-color:#fdba74; } .kpi.main .v { color:var(--brand); }
+  .neg { color:var(--bad) !important; }
+  table { width:100%; border-collapse:collapse; font-size:14px; }
+  th, td { padding:6px 6px; border-bottom:1px solid var(--line); text-align:right; white-space:nowrap; }
+  th:first-child, td:first-child { text-align:left; }
+  th { font-size:12px; color:var(--muted); font-weight:normal; }
+  tfoot td { font-weight:700; }
+  .scroll { overflow-x:auto; }
+  .formula { font-size:13px; color:#555; background:#faf8f3; border-radius:8px; padding:8px 10px; margin-top:10px; }
+  .alert { border-radius:10px; padding:10px 12px; margin-top:10px; font-size:14px; }
+  .alert.red { background:#fef2f2; border:1px solid #fca5a5; color:#991b1b; }
+  .alert.ok { background:#f0fdf4; border:1px solid #86efac; color:#166534; }
+  .alert.info { background:#eff6ff; border:1px solid #bfdbfe; color:#1e3a8a; }
+  .lock { text-align:center; padding:18px 10px; background:repeating-linear-gradient(45deg,#faf8f3,#faf8f3 10px,#f3efe6 10px,#f3efe6 20px); border-radius:10px; }
+  .lock p { margin:0 0 10px; color:#555; font-size:14px; }
+  details summary { cursor:pointer; font-size:14px; color:var(--brand); }
+  .tiers { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:10px; }
+  .tier { border:1px solid var(--line); border-radius:10px; padding:12px; }
+  .tier h3 { margin:0 0 4px; font-size:15px; } .tier .price { font-size:22px; font-weight:700; color:var(--brand); }
+  .tier ul { padding-left:18px; margin:6px 0 10px; font-size:13px; }
+  .tier.owned { border-color:var(--ok); background:#f0fdf4; }
+  .code { font-family:ui-monospace,Menlo,Consolas,monospace; font-size:26px; letter-spacing:2px; font-weight:700; color:#111; background:#fff; border:2px dashed var(--brand); border-radius:10px; padding:8px 12px; display:inline-block; }
+  .review li { margin:6px 0; }
+  .records td button { font-size:12px; padding:2px 8px; border:1px solid #ddd; background:#fff; border-radius:6px; cursor:pointer; }
+  .tagdemo { font-size:11px; color:#92400e; background:#fef3c7; padding:0 5px; border-radius:4px; margin-left:4px; }
+  .modal { position:fixed; inset:0; background:rgba(0,0,0,.45); z-index:50; display:flex; align-items:center; justify-content:center; padding:16px; }
+  .modal .box { background:#fff; border-radius:14px; max-width:420px; width:100%; padding:18px; max-height:92vh; overflow:auto; }
+  .modal h3 { margin:0 0 8px; }
+  .hidden { display:none !important; }
+  #toast { position:fixed; left:50%; bottom:24px; transform:translateX(-50%); background:#222; color:#fff; padding:9px 16px; border-radius:99px; font-size:14px; z-index:60; max-width:90vw; text-align:center; }
+  footer { max-width:780px; margin:0 auto; padding:0 14px 30px; font-size:12px; color:var(--muted); }
+  #print-area { display:none; }
+  @media print {
+    body * { visibility:hidden; }
+    #print-area, #print-area * { visibility:visible; }
+    #print-area { display:block; position:absolute; left:0; top:0; width:100%; padding:10mm; }
+    header { position:static; }
+  }
+</style>
 </head>
-<body class="text-slate-800 antialiased selection:bg-indigo-100 selection:text-indigo-700 pb-24">
-
-    <!-- 顶部导航与安全提示 -->
-    <header class="bg-white border-b border-slate-200 sticky top-0 z-30">
-        <div class="max-w-md mx-auto px-4 py-3.5 flex items-center justify-between">
-            <div class="flex items-center space-x-2">
-                <div class="w-8 h-8 rounded-xl bg-indigo-600 flex items-center justify-center text-white font-bold shadow-sm">
-                    $
-                </div>
-                <div>
-                    <h1 class="text-lg font-bold tracking-tight text-slate-900 leading-none">账单到期小管家</h1>
-                    <p class="text-[11px] text-slate-500 mt-1">🇺🇸 留学生轻量版 · 浏览器本地存储</p>
-                </div>
-            </div>
-            <button onclick="openModal()" class="bg-indigo-600 hover:bg-indigo-700 active:scale-95 transition-all text-white text-sm font-medium px-3.5 py-2 rounded-xl shadow-sm flex items-center space-x-1">
-                <span>+ 记一笔</span>
-            </button>
-        </div>
-    </header>
-
-    <main class="max-w-md mx-auto px-4 pt-4 space-y-5">
-
-        <!-- 隐私与安全声明横幅 -->
-        <div class="bg-emerald-50 border border-emerald-200/80 rounded-2xl px-3.5 py-2.5 flex items-center justify-between text-xs text-emerald-800">
-            <div class="flex items-center space-x-2">
-                <span class="text-base">🛡️</span>
-                <span>无需登录 · 不绑卡 · 不自动扣款 · 数据仅存本地</span>
-            </div>
-            <div class="shrink-0 ml-2 space-x-2">
-                <button onclick="resetDemoData()" class="text-emerald-600 underline hover:text-emerald-800">重置演示</button>
-                <button onclick="clearLocalData()" class="text-emerald-600 underline hover:text-emerald-800">清除数据</button>
-            </div>
-        </div>
-
-        <!-- 临期提醒专区 (到期前3天和1天内触发) -->
-        <section id="urgent-alerts" class="hidden space-y-2">
-            <!-- 动态插入临期提醒卡片 -->
-        </section>
-
-        <!-- 月度账单汇总卡片 -->
-        <section class="bg-gradient-to-br from-slate-900 to-slate-800 rounded-3xl p-5 text-white shadow-lg relative overflow-hidden">
-            <div class="absolute -right-6 -top-6 w-28 h-28 bg-white/5 rounded-full blur-xl"></div>
-            <div class="flex items-center justify-between mb-3">
-                <span class="flex items-center space-x-2">
-                    <span class="text-xs font-medium text-slate-300 bg-white/10 px-2.5 py-1 rounded-full" id="current-month-label">本月账单汇总</span>
-                    <span class="text-xs font-semibold px-2.5 py-1 rounded-full bg-white/10 text-slate-300" id="pro-status-badge">免费版</span>
-                </span>
-                <span class="text-xs text-slate-400">货币单位: USD ($)</span>
-            </div>
-            
-            <div class="mb-4">
-                <div class="text-xs text-slate-400 mb-0.5">本月待付总额</div>
-                <div class="text-3xl font-bold tracking-tight" id="summary-unpaid-amount">$0.00</div>
-            </div>
-
-            <div class="grid grid-cols-3 gap-2 pt-3 border-t border-white/10 text-center">
-                <div class="bg-white/5 rounded-2xl p-2">
-                    <div class="text-xs text-slate-400">本月共几笔</div>
-                    <div class="text-base font-semibold mt-0.5" id="summary-total-count">0 笔</div>
-                </div>
-                <div class="bg-white/5 rounded-2xl p-2">
-                    <div class="text-xs text-slate-400">已付几笔</div>
-                    <div class="text-base font-semibold text-emerald-400 mt-0.5" id="summary-paid-count">0 笔</div>
-                </div>
-                <div class="bg-white/5 rounded-2xl p-2">
-                    <div class="text-xs text-slate-400">待付几笔</div>
-                    <div class="text-base font-semibold text-amber-400 mt-0.5" id="summary-unpaid-count">0 笔</div>
-                </div>
-            </div>
-        </section>
-
-        <!-- 待付账单列表 (按到期日排序) -->
-        <section class="space-y-3">
-            <div class="flex items-center justify-between px-1">
-                <h2 class="text-sm font-bold text-slate-800 flex items-center space-x-1.5">
-                    <span>📋 待付账单</span>
-                    <span class="text-xs font-normal text-slate-500">(按到期日排序)</span>
-                </h2>
-                <span class="text-xs text-slate-400" id="today-date-display"></span>
-            </div>
-
-            <div id="unpaid-list" class="space-y-3">
-                <!-- 动态渲染待付账单 -->
-            </div>
-        </section>
-
-        <!-- 已付账单区 -->
-        <section class="space-y-3 pt-2">
-            <div class="flex items-center justify-between px-1">
-                <h2 class="text-sm font-bold text-slate-500 flex items-center space-x-1.5">
-                    <span>✅ 已付账单区</span>
-                </h2>
-                <span class="text-xs text-slate-400" id="paid-section-count">0 笔</span>
-            </div>
-
-            <div id="paid-list" class="space-y-2.5">
-                <!-- 动态渲染已付账单 -->
-            </div>
-        </section>
-
-    </main>
-
-    <!-- 添加账单弹窗 (Modal) -->
-    <div id="add-modal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 hidden flex items-end sm:items-center justify-center p-0 sm:p-4 transition-opacity">
-        <div class="bg-white w-full max-w-md rounded-t-3xl sm:rounded-3xl p-6 shadow-2xl transform transition-transform">
-            <div class="flex items-center justify-between mb-5">
-                <h3 class="text-lg font-bold text-slate-900">记一笔新账单</h3>
-                <button onclick="closeModal()" class="w-8 h-8 rounded-full bg-slate-100 text-slate-500 flex items-center justify-center hover:bg-slate-200">✕</button>
-            </div>
-
-            <form id="bill-form" onsubmit="handleAddBill(event)" class="space-y-4">
-                <div>
-                    <label class="block text-xs font-semibold text-slate-700 mb-1.5">账单名字 *</label>
-                    <input type="text" id="bill-name" required placeholder="例如：房租、网费、iCloud、健身房"
-                        class="w-full px-4 py-3 rounded-2xl bg-slate-50 border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white transition-all">
-                </div>
-
-                <div class="grid grid-cols-2 gap-3">
-                    <div>
-                        <label class="block text-xs font-semibold text-slate-700 mb-1.5">金额 (美元 $) *</label>
-                        <input type="number" id="bill-amount" step="0.01" min="0.01" required placeholder="0.00"
-                            class="w-full px-4 py-3 rounded-2xl bg-slate-50 border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white transition-all">
-                    </div>
-                    <div>
-                        <label class="block text-xs font-semibold text-slate-700 mb-1.5">到期日 *</label>
-                        <input type="date" id="bill-due-date" required
-                            class="w-full px-4 py-3 rounded-2xl bg-slate-50 border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white transition-all">
-                    </div>
-                </div>
-
-                <!-- 订阅服务闲置检测（选填） -->
-                <div class="bg-slate-50 p-3.5 rounded-2xl border border-slate-200/70 space-y-3">
-                    <div class="flex items-center justify-between">
-                        <div>
-                            <div class="text-xs font-semibold text-slate-700">这是每月自动扣费的订阅吗？</div>
-                            <div class="text-[11px] text-slate-500">开启后可帮你揪出吃灰订阅</div>
-                        </div>
-                        <label class="relative inline-flex items-center cursor-pointer">
-                            <input type="checkbox" id="bill-is-sub" class="sr-only peer" onchange="toggleSubOptions()">
-                            <div class="w-10 h-6 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-indigo-600"></div>
-                        </label>
-                    </div>
-
-                    <div id="sub-days-container" class="hidden pt-2 border-t border-slate-200">
-                        <label class="block text-xs font-medium text-slate-700 mb-1">大概多少天没打开/使用了？</label>
-                        <input type="number" id="bill-unused-days" min="0" placeholder="例如：65（超过60天会提醒停掉）"
-                            class="w-full px-3.5 py-2.5 rounded-xl bg-white border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
-                    </div>
-                </div>
-
-                <div class="pt-2 flex space-x-3">
-                    <button type="button" onclick="closeModal()" class="flex-1 py-3 rounded-2xl bg-slate-100 text-slate-700 font-medium text-sm hover:bg-slate-200 transition-colors">
-                        取消
-                    </button>
-                    <button type="submit" class="flex-1 py-3 rounded-2xl bg-indigo-600 text-white font-semibold text-sm hover:bg-indigo-700 shadow-md shadow-indigo-200 transition-all">
-                        保存账单
-                    </button>
-                </div>
-            </form>
-        </div>
+<body>
+<header>
+  <div class="bar">
+    <h1>🍜 摆摊每日算账助手 <span id="tier-badge" class="badge">免费版</span></h1>
+    <div class="modes" role="group" aria-label="模式">
+      <button id="mode-local" type="button">本地模式</button>
+      <button id="mode-ai" type="button">AI 模式</button>
     </div>
+    <div id="mode-hint" class="modehint"></div>
+  </div>
+</header>
 
-    <!-- 付费解锁弹窗 (Paywall)：免费版 3 笔，第 4 笔触发。价格来自服务端查到的“即刻收”商品 -->
-    <div id="paywall-modal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 hidden flex items-end sm:items-center justify-center p-0 sm:p-4 transition-opacity">
-        <div class="bg-white w-full max-w-md rounded-t-3xl sm:rounded-3xl p-6 shadow-2xl">
-            <div class="text-center">
-                <div class="text-3xl mb-2">✦</div>
-                <h3 class="text-lg font-bold text-slate-900">解锁无限账单</h3>
-                <p class="text-xs text-slate-500 mt-1">免费版最多记 3 笔，升级后没有数量限制</p>
-            </div>
+<main>
+  <!-- 介绍 -->
+  <section class="card">
+    <h2>收摊这一晚，算清今天到底赚了多少</h2>
+    <p class="muted" style="margin:0">记卖了多少碗，自动按每碗用料算变动成本，再扣摊位费、设备折旧、水电燃气，算出毛利、净利、时薪。只算你自己填的数，不编市场价。例子是拉面摊，用料和成本都能改。</p>
+    <details style="margin-top:8px">
+      <summary>数据存在哪？换浏览器怎么办？（必读）</summary>
+      <ol style="font-size:13px;padding-left:18px;margin:8px 0 0">
+        <li><b>解锁绑解锁码，不绑浏览器。</b>付款后页面显示一个解锁码（基础版 9LM 开头、Pro 版 2LM 开头，后面 8 位数字）。请截图或抄下来。换浏览器、换手机、换电脑，在“付费解锁”里输入这个码就能恢复，不用再付钱。</li>
+        <li><b>账本存在这个浏览器里，可以导出、导入。</b>点“导出 JSON”会下载一个文件；换浏览器后先输解锁码，再点“导入 JSON”把记录带回来。文件在，记录就在。</li>
+        <li><b>本地存只是方便，不是云同步。</b>同一个浏览器再打开直接就是解锁状态，不用每次输码。清浏览器数据、换设备，都需要“输解锁码 + 导入文件”。本应用没有自动云同步。</li>
+      </ol>
+      <p class="muted" style="margin:8px 0 0">本地模式下账本不离开浏览器。只有付款、输入解锁码、打开页面核对解锁状态时，会把解锁码（不含账本）发给服务端，由服务端向支付宝核对。</p>
+    </details>
+  </section>
 
-            <div class="mt-4 space-y-2 text-sm">
-                <div class="flex items-center space-x-2 bg-slate-50 rounded-2xl px-4 py-3">
-                    <span>✅</span><span>无限记账单，想记多少记多少</span>
-                </div>
-                <div class="flex items-center space-x-2 bg-slate-50 rounded-2xl px-4 py-3">
-                    <span>✅</span><span>60 天未用订阅分析，揪出吃灰订阅</span>
-                </div>
-                <div class="flex items-center space-x-2 bg-slate-50 rounded-2xl px-4 py-3">
-                    <span>✅</span><span>一次付费，永久使用，不自动续费、不自动扣款</span>
-                </div>
-            </div>
-
-            <div class="mt-4 text-center">
-                <span class="text-2xl font-extrabold text-slate-900" id="paywall-price">¥--</span>
-                <span class="text-xs text-slate-500"> / 一次性买断</span>
-            </div>
-
-            <div id="paywall-main" class="mt-4 space-y-3">
-                <button id="paywall-pay-btn" onclick="startPayment()" class="w-full py-3 rounded-2xl bg-indigo-600 text-white font-semibold text-sm hover:bg-indigo-700 shadow-md shadow-indigo-200 transition-all disabled:opacity-50 disabled:cursor-not-allowed">
-                    用支付宝支付并解锁
-                </button>
-                <button onclick="closePaywall()" class="w-full py-3 rounded-2xl bg-slate-100 text-slate-700 font-medium text-sm hover:bg-slate-200 transition-colors">
-                    以后再说
-                </button>
-                <p class="text-center text-[11px] text-slate-400" id="paywall-note"></p>
-            </div>
-
-            <!-- 已拿到支付宝官方购买入口：等待用户付款 -->
-            <div id="paywall-live" class="hidden mt-4 space-y-3">
-                <div class="bg-slate-50 border border-slate-200 rounded-2xl px-4 py-3 text-xs text-slate-600 leading-relaxed">
-                    手机上点下面的按钮打开支付宝付款；电脑上请用手机支付宝扫码。付款完成后这里会自动解锁。取消付款不会解锁，也不会扣款。
-                </div>
-                <a id="live-open" href="#" class="block text-center w-full py-3 rounded-2xl bg-indigo-600 text-white font-semibold text-sm hover:bg-indigo-700 shadow-md shadow-indigo-200 transition-all">
-                    打开支付宝付款
-                </a>
-                <img id="live-qr" alt="支付宝购买二维码" class="hidden mx-auto w-48 h-48">
-                <button onclick="checkNow()" class="w-full py-3 rounded-2xl bg-slate-100 text-slate-700 font-medium text-sm hover:bg-slate-200 transition-colors">
-                    我已付款，立即检查
-                </button>
-                <button onclick="backToPaywallMain()" class="w-full py-2 text-xs text-slate-400">返回</button>
-            </div>
-        </div>
+  <!-- 1 记一天 -->
+  <section class="card" id="sec-day">
+    <h2>① 记一天 <span id="stall-label" class="muted"></span></h2>
+    <div class="grid">
+      <label>日期<input id="in-date" type="date"></label>
+      <label>单价（元 / 碗）<input id="in-price" type="number" min="0" step="0.5" inputmode="decimal"></label>
+      <label>卖出碗数<input id="in-bowls" type="number" min="0" step="1" inputmode="numeric"></label>
+      <label>工时（小时）<input id="in-hours" type="number" min="0" step="0.5" inputmode="decimal"></label>
     </div>
-
-    <!-- 轻提示 Toast 容器 -->
-    <div id="toast" class="fixed bottom-6 left-1/2 -translate-x-1/2 bg-slate-900 text-white text-xs font-medium px-4 py-2.5 rounded-full shadow-lg opacity-0 pointer-events-none transition-opacity duration-300 z-50 whitespace-nowrap">
+    <div class="row">
+      <button class="btn" id="btn-save" type="button">保存这一天</button>
+      <span id="free-left" class="muted"></span>
     </div>
-
-    <script>
-        /**
-         * 账单到期小管家 - 核心逻辑
-         * 账单只存在 localStorage。支付由服务端（server.js）对接支付宝，前端不接触任何密钥。
-         */
-
-        const STORAGE_KEY = 'student_bill_manager_v1';
-        const BUYER_KEY = 'student_bill_manager_buyer_v1';     // 随机生成的购买身份，对应服务端的 external_buyer_id
-        const PENDING_KEY = 'student_bill_manager_pending_v1'; // 付费墙拦下来、还没保存的第 4 笔账单
-        const FREE_BILL_LIMIT = 3;
-
-        // 是否已解锁：只由服务端 purchase.consult 的结果决定，不读本地缓存
-        let PRO = false;
-        let productInfo = null;   // /api/product 的结果（是否可售、价格）
-        let payPollTimer = null;
-
-        function isPro() {
-            return PRO;
-        }
-
-        // 获取本地今日零点时间对象，消除时区与时分秒误差
-        function getTodayZero() {
-            const now = new Date();
-            return new Date(now.getFullYear(), now.getMonth(), now.getDate());
-        }
-
-        // 格式化日期为 YYYY-MM-DD
-        function formatDateStr(dateObj) {
-            const y = dateObj.getFullYear();
-            const m = String(dateObj.getMonth() + 1).padStart(2, '0');
-            const d = String(dateObj.getDate()).padStart(2, '0');
-            return `${y}-${m}-${d}`;
-        }
-
-        // 解析 YYYY-MM-DD 为本地零点 Date 对象
-        function parseDateStr(str) {
-            const [y, m, d] = str.split('-').map(Number);
-            return new Date(y, m - 1, d);
-        }
-
-        // 生成初始预置演示数据（自动适配当前年份的12月，确保演示效果直观）
-        function getInitialDemoData() {
-            const today = getTodayZero();
-            const year = today.getFullYear();
-            
-            // 预设：流媒体设为今天后3天到期（方便直接看到“3天内提醒”和“60天未用订阅”效果，也可手动修改）
-            const streamDue = new Date(today);
-            streamDue.setDate(today.getDate() + 3);
-
-            return [
-                {
-                    id: 'demo-1',
-                    name: '电费 (ConEd/PG&E)',
-                    amount: 85.00,
-                    dueDate: `${year}-12-10`,
-                    isPaid: false,
-                    isSubscription: false,
-                    unusedDays: 0
-                },
-                {
-                    id: 'demo-2',
-                    name: '流媒体会员 (Netflix/Hulu)',
-                    amount: 15.49,
-                    dueDate: formatDateStr(streamDue),
-                    isPaid: false,
-                    isSubscription: true,
-                    unusedDays: 90 // 3个月没打开（90天 > 60天）
-                },
-                {
-                    id: 'demo-3',
-                    name: '手机话费 (Mint/T-Mobile)',
-                    amount: 45.00,
-                    dueDate: `${year}-12-05`,
-                    isPaid: true,
-                    isSubscription: false,
-                    unusedDays: 0
-                }
-            ];
-        }
-
-        // 从浏览器读取账单列表
-        function loadBills() {
-            try {
-                const raw = localStorage.getItem(STORAGE_KEY);
-                if (!raw) {
-                    const demo = getInitialDemoData();
-                    saveBills(demo);
-                    return demo;
-                }
-                return JSON.parse(raw);
-            } catch (e) {
-                console.error('读取本地数据失败:', e);
-                return getInitialDemoData();
-            }
-        }
-
-        // 保存账单列表到浏览器
-        function saveBills(bills) {
-            try {
-                localStorage.setItem(STORAGE_KEY, JSON.stringify(bills));
-            } catch (e) {
-                showToast('存储空间已满，保存失败');
-            }
-        }
-
-        // 重置演示数据（只恢复三笔演示账单；是否已解锁由支付宝购买记录决定，不受影响）
-        function resetDemoData() {
-            const demo = getInitialDemoData();
-            saveBills(demo);
-            renderAll();
-            showToast('已恢复初始三笔演示账单');
-        }
-
-        // 清除本地数据：账单和暂存账单。购买身份保留，否则已付款的用户会找不回解锁状态
-        function clearLocalData() {
-            if (!confirm('清除这台设备上的所有账单数据？\n（已购买的解锁状态不受影响）')) return;
-            try {
-                // 写入空列表而不是删除，避免下次打开又自动出现演示账单
-                localStorage.setItem(STORAGE_KEY, '[]');
-                localStorage.removeItem(PENDING_KEY);
-            } catch (e) { /* 忽略 */ }
-            renderAll();
-            showToast('已清除本地账单数据');
-        }
-
-        // 计算距离到期日的天数差 (dueDate - today)
-        function getDaysDiff(dueDateStr) {
-            const today = getTodayZero();
-            const due = parseDateStr(dueDateStr);
-            const diffMs = due.getTime() - today.getTime();
-            return Math.round(diffMs / (1000 * 60 * 60 * 24));
-        }
-
-        // 切换已付/未付状态
-        function togglePaidStatus(id) {
-            const bills = loadBills();
-            const target = bills.find(b => b.id === id);
-            if (target) {
-                target.isPaid = !target.isPaid;
-                saveBills(bills);
-                renderAll();
-                showToast(target.isPaid ? `✅ 已将「${target.name}」移入已付区` : `↩️ 已恢复「${target.name}」为待付`);
-            }
-        }
-
-        // 删除账单
-        function deleteBill(id) {
-            let bills = loadBills();
-            const target = bills.find(b => b.id === id);
-            bills = bills.filter(b => b.id !== id);
-            saveBills(bills);
-            renderAll();
-            if (target) {
-                showToast(`🗑️ 已删除「${target.name}」`);
-            }
-        }
-
-        // 处理添加新账单
-        function handleAddBill(event) {
-            event.preventDefault();
-            const name = document.getElementById('bill-name').value.trim();
-            const amount = parseFloat(document.getElementById('bill-amount').value);
-            const dueDate = document.getElementById('bill-due-date').value;
-            const isSub = document.getElementById('bill-is-sub').checked;
-            const unusedDays = isSub ? (parseInt(document.getElementById('bill-unused-days').value, 10) || 0) : 0;
-
-            if (!name || isNaN(amount) || !dueDate) {
-                showToast('请完整填写账单名字、金额和到期日');
-                return;
-            }
-
-            const newBill = {
-                id: 'bill-' + Date.now(),
-                name,
-                amount,
-                dueDate,
-                isPaid: false,
-                isSubscription: isSub,
-                unusedDays
-            };
-
-            const bills = loadBills();
-            // 免费版最多 3 笔：第 4 笔先暂存，付款成功后自动加上
-            if (!isPro() && bills.length >= FREE_BILL_LIMIT) {
-                try { localStorage.setItem(PENDING_KEY, JSON.stringify(newBill)); } catch (e) { /* 忽略 */ }
-                closeModal();
-                openPaywall();
-                return;
-            }
-            bills.push(newBill);
-            saveBills(bills);
-            closeModal();
-            renderAll();
-            showToast(`🎉 已添加「${name}」`);
-        }
-
-        // 渲染整个页面
-        function renderAll() {
-            const bills = loadBills();
-            const today = getTodayZero();
-            const currentYear = today.getFullYear();
-            const currentMonth = today.getMonth(); // 0-11
-
-            // 显示今天日期
-            document.getElementById('today-date-display').textContent = `今天: ${today.getMonth() + 1}月${today.getDate()}日`;
-
-            // 1. 计算月度汇总（优先统计当月账单；如果当月没有账单，则统计全部账单以便演示时一目了然）
-            // 注：为兼顾平时使用和年底演示，我们同时判断当月和列表内所有待核对账单
-            const currentMonthBills = bills.filter(b => {
-                const d = parseDateStr(b.dueDate);
-                return d.getFullYear() === currentYear && d.getMonth() === currentMonth;
-            });
-
-            // 如果本月有账单就展示本月汇总，否则展示全部账单汇总并标注
-            const summaryScope = currentMonthBills.length > 0 ? currentMonthBills : bills;
-            document.getElementById('current-month-label').textContent = 
-                currentMonthBills.length > 0 ? `${currentMonth + 1}月账单汇总` : `当前账单汇总`;
-
-            const totalCount = summaryScope.length;
-            const paidCount = summaryScope.filter(b => b.isPaid).length;
-            const unpaidBillsInScope = summaryScope.filter(b => !b.isPaid);
-            const unpaidAmount = unpaidBillsInScope.reduce((sum, b) => sum + b.amount, 0);
-
-            document.getElementById('summary-total-count').textContent = `${totalCount} 笔`;
-            document.getElementById('summary-paid-count').textContent = `${paidCount} 笔`;
-            document.getElementById('summary-unpaid-count').textContent = `${unpaidBillsInScope.length} 笔`;
-            document.getElementById('summary-unpaid-amount').textContent = `$${unpaidAmount.toFixed(2)}`;
-
-            // 免费版 / Pro 状态徽标
-            const proBadge = document.getElementById('pro-status-badge');
-            if (isPro()) {
-                proBadge.textContent = '✦ 已解锁 Pro';
-                proBadge.className = 'text-xs font-semibold px-2.5 py-1 rounded-full bg-amber-400 text-slate-900';
-            } else {
-                proBadge.textContent = `免费版 ${totalCount}/${FREE_BILL_LIMIT} 笔`;
-                proBadge.className = 'text-xs font-semibold px-2.5 py-1 rounded-full bg-white/10 text-slate-300';
-            }
-
-            // 2. 分离待付账单与已付账单
-            const unpaidBills = bills.filter(b => !b.isPaid);
-            const paidBills = bills.filter(b => b.isPaid);
-
-            // 按到期日升序排列（越早到期的排越前面）
-            unpaidBills.sort((a, b) => parseDateStr(a.dueDate) - parseDateStr(b.dueDate));
-            paidBills.sort((a, b) => parseDateStr(b.dueDate) - parseDateStr(a.dueDate));
-
-            // 3. 渲染到期前3天和1天内的页面顶部提醒
-            const alertContainer = document.getElementById('urgent-alerts');
-            alertContainer.innerHTML = '';
-            const urgentBills = unpaidBills.filter(b => {
-                const diff = getDaysDiff(b.dueDate);
-                return diff === 3 || diff === 1 || diff === 0;
-            });
-
-            if (urgentBills.length > 0) {
-                alertContainer.classList.remove('hidden');
-                urgentBills.forEach(b => {
-                    const diff = getDaysDiff(b.dueDate);
-                    let alertText = '';
-                    if (diff === 0) {
-                        alertText = `⏰ 紧急提醒：「${b.name}」($${b.amount.toFixed(2)}) 今天到期，记得及时付款！`;
-                    } else if (diff === 1) {
-                        alertText = `🔔 明日到期：「${b.name}」($${b.amount.toFixed(2)}) 还有 1 天到期！`;
-                    } else if (diff === 3) {
-                        alertText = `📅 临期提醒：「${b.name}」($${b.amount.toFixed(2)}) 还有 3 天到期，提前准备哦~`;
-                    }
-
-                    const alertDiv = document.createElement('div');
-                    alertDiv.className = 'bg-amber-50 border border-amber-300 text-amber-900 px-4 py-3 rounded-2xl text-xs font-medium flex items-center justify-between shadow-sm';
-                    alertDiv.innerHTML = `
-                        <span class="leading-relaxed">${alertText}</span>
-                        <button onclick="togglePaidStatus('${b.id}')" class="ml-2 shrink-0 bg-amber-500 hover:bg-amber-600 text-white px-2.5 py-1.5 rounded-xl font-semibold transition-colors">
-                            标为已付
-                        </button>
-                    `;
-                    alertContainer.appendChild(alertDiv);
-                });
-            } else {
-                alertContainer.classList.add('hidden');
-            }
-
-            // 4. 渲染待付账单列表
-            const unpaidListEl = document.getElementById('unpaid-list');
-            unpaidListEl.innerHTML = '';
-
-            if (unpaidBills.length === 0) {
-                unpaidListEl.innerHTML = `
-                    <div class="bg-white border border-dashed border-slate-200 rounded-3xl p-8 text-center">
-                        <div class="text-2xl mb-1">🎉</div>
-                        <div class="text-sm font-medium text-slate-600">太棒了，目前没有待付账单！</div>
-                        <div class="text-xs text-slate-400 mt-1">点击右上角“+ 记一笔”添加新账单</div>
-                    </div>
-                `;
-            } else {
-                unpaidBills.forEach(bill => {
-                    const diff = getDaysDiff(bill.dueDate);
-                    const dueObj = parseDateStr(bill.dueDate);
-                    const dateLabel = `${dueObj.getMonth() + 1}月${dueObj.getDate()}日到期`;
-
-                    // 状态标签与颜色逻辑
-                    let statusBadge = '';
-                    let cardBorderClass = 'border-slate-200/80 bg-white';
-                    let amountColorClass = 'text-slate-900';
-
-                    if (diff < 0) {
-                        // 已过期：变红醒目提示
-                        const overdueDays = Math.abs(diff);
-                        statusBadge = `<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold bg-red-100 text-red-700">已过期 ${overdueDays} 天</span>`;
-                        cardBorderClass = 'border-red-300 bg-red-50/60';
-                        amountColorClass = 'text-red-600';
-                    } else if (diff === 0) {
-                        statusBadge = `<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold bg-orange-100 text-orange-700">今天到期</span>`;
-                        cardBorderClass = 'border-orange-300 bg-orange-50/40';
-                        amountColorClass = 'text-orange-600';
-                    } else if (diff <= 3) {
-                        statusBadge = `<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-100 text-amber-800">还有 ${diff} 天</span>`;
-                    } else {
-                        statusBadge = `<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-indigo-50 text-indigo-700">还有 ${diff} 天</span>`;
-                    }
-
-                    // 60天没用的订阅检测
-                    let subWarningHtml = '';
-                    if (bill.isSubscription && bill.unusedDays >= 60) {
-                        if (isPro()) {
-                            subWarningHtml = `
-                                <div class="mt-2.5 pt-2.5 border-t border-rose-200/70 flex items-center justify-between text-xs text-rose-700 bg-rose-50/80 px-3 py-2 rounded-xl">
-                                    <div class="flex items-center space-x-1.5">
-                                        <span>💡</span>
-                                        <span><strong>可以考虑停掉</strong>（已 ${bill.unusedDays} 天未用，每月白花 $${bill.amount.toFixed(2)}）</span>
-                                    </div>
-                                </div>
-                            `;
-                        } else {
-                            subWarningHtml = `
-                                <button onclick="openPaywall()" class="mt-2.5 w-full text-left text-xs text-indigo-700 bg-indigo-50 px-3 py-2 rounded-xl">
-                                    🔒 60 天未用订阅分析是 Pro 功能，升级后可见这笔能不能停
-                                </button>
-                            `;
-                        }
-                    } else if (bill.isSubscription) {
-                        subWarningHtml = `
-                            <div class="mt-2 text-[11px] text-slate-400">
-                                🔄 每月订阅 · 上次使用于 ${bill.unusedDays} 天前
-                            </div>
-                        `;
-                    }
-
-                    const card = document.createElement('div');
-                    card.className = `rounded-3xl p-4 border shadow-sm transition-all ${cardBorderClass}`;
-                    card.innerHTML = `
-                        <div class="flex items-start justify-between">
-                            <div class="space-y-1 pr-2">
-                                <div class="flex items-center flex-wrap gap-2">
-                                    <h3 class="font-bold text-base text-slate-900">${escapeHtml(bill.name)}</h3>
-                                    ${statusBadge}
-                                </div>
-                                <p class="text-xs text-slate-500">${dateLabel} (${bill.dueDate})</p>
-                            </div>
-                            <div class="text-right shrink-0">
-                                <div class="text-lg font-extrabold ${amountColorClass}">$${bill.amount.toFixed(2)}</div>
-                            </div>
-                        </div>
-                        ${subWarningHtml}
-                        <div class="mt-3.5 pt-2.5 border-t border-slate-100 flex items-center justify-between">
-                            <button onclick="deleteBill('${bill.id}')" class="text-xs text-slate-400 hover:text-red-500 px-2 py-1 rounded-lg transition-colors">
-                                删除
-                            </button>
-                            <button onclick="togglePaidStatus('${bill.id}')" class="bg-slate-900 hover:bg-emerald-600 active:scale-95 text-white text-xs font-semibold px-4 py-2 rounded-xl transition-all flex items-center space-x-1.5 shadow-sm">
-                                <span>✓ 点一下标为已付</span>
-                            </button>
-                        </div>
-                    `;
-                    unpaidListEl.appendChild(card);
-                });
-            }
-
-            // 5. 渲染已付账单区
-            const paidListEl = document.getElementById('paid-list');
-            paidListEl.innerHTML = '';
-            document.getElementById('paid-section-count').textContent = `${paidBills.length} 笔`;
-
-            if (paidBills.length === 0) {
-                paidListEl.innerHTML = `
-                    <div class="text-center py-6 text-xs text-slate-400 bg-slate-100/70 rounded-2xl">
-                        暂无已付账单，付款后点一下即可归档到这里
-                    </div>
-                `;
-            } else {
-                paidBills.forEach(bill => {
-                    const dueObj = parseDateStr(bill.dueDate);
-                    const dateLabel = `${dueObj.getMonth() + 1}月${dueObj.getDate()}日到期`;
-
-                    const item = document.createElement('div');
-                    item.className = 'bg-slate-100/90 border border-slate-200/60 rounded-2xl p-3.5 flex items-center justify-between opacity-85 hover:opacity-100 transition-opacity';
-                    item.innerHTML = `
-                        <div class="flex items-center space-x-3 min-w-0">
-                            <button onclick="togglePaidStatus('${bill.id}')" title="点击撤销为未付" class="w-6 h-6 rounded-full bg-emerald-500 text-white flex items-center justify-center text-xs shrink-0 shadow-sm hover:bg-slate-400 transition-colors">
-                                ✓
-                            </button>
-                            <div class="truncate">
-                                <div class="text-sm font-semibold text-slate-600 line-through truncate">${escapeHtml(bill.name)}</div>
-                                <div class="text-[11px] text-slate-400">${dateLabel} · 已付</div>
-                            </div>
-                        </div>
-                        <div class="flex items-center space-x-3 shrink-0 ml-2">
-                            <span class="text-sm font-bold text-slate-500">$${bill.amount.toFixed(2)}</span>
-                            <button onclick="deleteBill('${bill.id}')" class="text-xs text-slate-400 hover:text-red-500 px-1.5 py-1">删除</button>
-                        </div>
-                    `;
-                    paidListEl.appendChild(item);
-                });
-            }
-        }
-
-        // 防 XSS 简单转义
-        function escapeHtml(text) {
-            const div = document.createElement('div');
-            div.textContent = text;
-            return div.innerHTML;
-        }
-
-        // 弹窗控制
-        function openModal() {
-            // 免费版第 4 笔：先让用户把账单填完，保存时再弹付费窗（见 handleAddBill），这样付款后能直接加上这笔
-            const modal = document.getElementById('add-modal');
-            document.getElementById('bill-form').reset();
-            document.getElementById('sub-days-container').classList.add('hidden');
-            // 默认到期日设为今天
-            document.getElementById('bill-due-date').value = formatDateStr(getTodayZero());
-            modal.classList.remove('hidden');
-        }
-
-        function closeModal() {
-            document.getElementById('add-modal').classList.add('hidden');
-        }
-
-        function toggleSubOptions() {
-            const isChecked = document.getElementById('bill-is-sub').checked;
-            const container = document.getElementById('sub-days-container');
-            if (isChecked) {
-                container.classList.remove('hidden');
-            } else {
-                container.classList.add('hidden');
-            }
-        }
-
-        // 底部轻提示
-        let toastTimer = null;
-        function showToast(msg) {
-            const toast = document.getElementById('toast');
-            toast.textContent = msg;
-            toast.classList.remove('opacity-0');
-            clearTimeout(toastTimer);
-            toastTimer = setTimeout(() => {
-                toast.classList.add('opacity-0');
-            }, 2500);
-        }
-
-        /* ================= 付费：支付宝 AI 付 · 即刻收（买断） =================
-         * 流程：问服务端商品能不能买 -> 用户点支付 -> 服务端返回官方购买入口 -> 用户付款
-         *       -> 回到页面后再问服务端“买了没有”-> 只有服务端说 ALLOW 才解锁。
-         */
-
-        // 随机购买身份（没有登录体系，用它代表“这台设备上的用户”）
-        function getBuyerId() {
-            let id = localStorage.getItem(BUYER_KEY);
-            if (!id) {
-                if (window.crypto && crypto.randomUUID) {
-                    id = crypto.randomUUID();
-                } else {
-                    const b = crypto.getRandomValues(new Uint8Array(16));
-                    b[6] = (b[6] & 0x0f) | 0x40;
-                    b[8] = (b[8] & 0x3f) | 0x80;
-                    const h = Array.from(b, x => x.toString(16).padStart(2, '0')).join('');
-                    id = `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
-                }
-                localStorage.setItem(BUYER_KEY, id);
-            }
-            return id;
-        }
-
-        async function loadProduct() {
-            try {
-                productInfo = await (await fetch('/api/product')).json();
-            } catch (e) {
-                productInfo = { ready: false, reason: 'query_failed' };
-            }
-        }
-
-        // 问服务端：这个用户有没有买断。返回 true / false，查询失败返回 null（不放行）
-        async function fetchEntitlement() {
-            try {
-                const r = await fetch('/api/entitlement?buyer=' + encodeURIComponent(getBuyerId()));
-                if (!r.ok) return null;
-                return (await r.json()).allowed === true;
-            } catch (e) {
-                return null;
-            }
-        }
-
-        // 官方确认已购买：解锁，并把被拦下的第 4 笔账单加进去
-        function unlockNow() {
-            PRO = true;
-            stopPolling();
-            const raw = localStorage.getItem(PENDING_KEY);
-            if (raw) {
-                try {
-                    const bills = loadBills();
-                    bills.push(JSON.parse(raw));
-                    saveBills(bills);
-                } catch (e) { /* 忽略损坏的暂存 */ }
-                localStorage.removeItem(PENDING_KEY);
-            }
-            document.getElementById('paywall-modal').classList.add('hidden');
-            renderAll();
-            showToast('🎉 付款成功，已解锁无限账单');
-        }
-
-        // 查一次；allowed 才解锁。返回 true/false/null
-        async function checkNow() {
-            const allowed = await fetchEntitlement();
-            if (allowed) unlockNow();
-            else if (allowed === null) showToast('暂时查不到购买结果，请稍后再试');
-            else showToast('还没有检测到付款成功');
-            return allowed;
-        }
-
-        function stopPolling() {
-            clearInterval(payPollTimer);
-            payPollTimer = null;
-        }
-
-        // 付费解锁弹窗控制
-        async function openPaywall() {
-            backToPaywallMain();
-            document.getElementById('paywall-modal').classList.remove('hidden');
-            await loadProduct();
-            const p = productInfo;
-            const btn = document.getElementById('paywall-pay-btn');
-            document.getElementById('paywall-price').textContent = p.ready ? `¥${p.price}` : '¥--';
-            btn.disabled = !p.ready;
-            btn.textContent = p.ready ? `用支付宝支付 ¥${p.price} 解锁` : '暂时无法支付';
-            document.getElementById('paywall-note').textContent = !p.ready
-                ? `收款暂时不可用（商品未上架或服务未配置），请稍后再试。[${p.reason || 'unknown'}]`
-                : p.env === 'sandbox'
-                    ? '当前是支付宝沙箱测试环境，不会产生真实扣款。'
-                    : '会跳转到支付宝官方购买页付款，价格以支付宝页面为准。';
-        }
-
-        // “以后再说”：放弃这次付款，也放弃暂存的账单
-        function closePaywall() {
-            stopPolling();
-            localStorage.removeItem(PENDING_KEY);
-            document.getElementById('paywall-modal').classList.add('hidden');
-        }
-
-        function backToPaywallMain() {
-            stopPolling();
-            document.getElementById('paywall-main').classList.remove('hidden');
-            document.getElementById('paywall-live').classList.add('hidden');
-        }
-
-        // 点“用支付宝支付”：让服务端拿官方购买入口
-        async function startPayment() {
-            const btn = document.getElementById('paywall-pay-btn');
-            btn.disabled = true;
-            try {
-                const r = await fetch('/api/purchase', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ buyer: getBuyerId() })
-                });
-                const data = await r.json();
-                if (data.allowed) { unlockNow(); return; } // 已经买过了
-                if (!r.ok || !data.purchaseUrl) { showToast('暂时无法发起支付，请稍后再试'); return; }
-
-                // 只接受支付宝的 alipays:// 或 https:// 入口
-                const url = data.purchaseUrl;
-                if (!/^(alipays:\/\/|https:\/\/)/.test(url)) { showToast('支付入口异常'); return; }
-
-                document.getElementById('live-open').href = url;
-                const qr = document.getElementById('live-qr');
-                if (data.qrImage) { qr.src = data.qrImage; qr.classList.remove('hidden'); } else { qr.classList.add('hidden'); }
-                document.getElementById('paywall-main').classList.add('hidden');
-                document.getElementById('paywall-live').classList.remove('hidden');
-
-                // 每 3 秒查一次，最多 5 分钟；电脑扫码付款后会自动解锁
-                let tries = 0;
-                stopPolling();
-                payPollTimer = setInterval(async () => {
-                    if (++tries > 100) { stopPolling(); return; }
-                    if (await fetchEntitlement()) unlockNow();
-                }, 3000);
-
-                // 手机上直接拉起支付宝
-                if (/Android|iPhone|iPad|iPod|HarmonyOS/i.test(navigator.userAgent)) location.href = url;
-            } catch (e) {
-                showToast('网络错误，请稍后再试');
-            } finally {
-                btn.disabled = !(productInfo && productInfo.ready);
-            }
-        }
-
-        // 初始化加载
-        window.addEventListener('DOMContentLoaded', async () => {
-            renderAll();
-
-            // 每次打开都向服务端确认购买状态
-            const allowed = await fetchEntitlement();
-            if (allowed) { PRO = true; renderAll(); }
-
-            // 从支付宝购买页返回：/?pay=return。以服务端查询结果为准
-            const returned = new URLSearchParams(location.search).get('pay') === 'return';
-            if (returned) history.replaceState(null, '', location.pathname);
-            if (allowed && (returned || localStorage.getItem(PENDING_KEY))) {
-                unlockNow(); // 解锁并补上被拦下的那笔账单
-            } else if (returned && !allowed) {
-                showToast('没有检测到购买成功，未解锁（取消付款不会扣款）');
-                if (localStorage.getItem(PENDING_KEY)) openPaywall();
-            }
-        });
-    </script>
+  </section>
+
+  <!-- 2 当日三笔账 -->
+  <section class="card">
+    <h2>② 当日三笔账 <span id="day-title" class="muted"></span></h2>
+    <div class="kpis" id="day-kpis"></div>
+    <div class="formula" id="day-formula"></div>
+  </section>
+
+  <!-- 3 用料明细 -->
+  <section class="card">
+    <h2>③ 当日用料明细</h2>
+    <div class="scroll"><table id="mat-table"></table></div>
+    <details style="margin-top:10px">
+      <summary>改成本设置（每碗用料、固定成本、默认单价和工时）</summary>
+      <p class="muted">改了只影响之后保存的记录，已记的日子按当时的数算。</p>
+      <div class="scroll"><table id="set-mat"></table></div>
+      <div class="grid" id="set-fixed" style="margin-top:10px"></div>
+      <div class="grid" style="margin-top:10px">
+        <label>默认单价（元 / 碗）<input id="set-price" type="number" min="0" step="0.5"></label>
+        <label>默认工时（小时）<input id="set-hours" type="number" min="0" step="0.5"></label>
+      </div>
+      <div class="row">
+        <button class="btn small" id="btn-set-save" type="button">保存设置</button>
+        <button class="btn small ghost" id="btn-set-reset" type="button">恢复拉面默认值</button>
+      </div>
+    </details>
+  </section>
+
+  <!-- 已记的日子 -->
+  <section class="card">
+    <h2>已记的日子</h2>
+    <div class="scroll"><table class="records" id="rec-table"></table></div>
+    <div class="row" id="demo-row"></div>
+  </section>
+
+  <!-- 4 周复盘 -->
+  <section class="card">
+    <h2>④ 周复盘 <span class="tag">基础版</span></h2>
+    <div id="week-box"></div>
+  </section>
+
+  <!-- 5 三档对比 -->
+  <section class="card">
+    <h2>⑤ 三档情景对比 <span class="tag">基础版</span></h2>
+    <div id="scen-box"></div>
+  </section>
+
+  <!-- Pro -->
+  <section class="card">
+    <h2>⑥ AI 周复盘 <span class="tag pro">Pro</span></h2>
+    <div id="ai-box"></div>
+  </section>
+  <section class="card">
+    <h2>⑦ 进货清单 <span class="tag pro">Pro</span></h2>
+    <div id="buy-box"></div>
+  </section>
+  <section class="card">
+    <h2>⑧ 定价测算 <span class="tag pro">Pro</span></h2>
+    <div id="price-box"></div>
+  </section>
+  <section class="card">
+    <h2>⑨ 多摊位对比（最多 3 个） <span class="tag pro">Pro</span></h2>
+    <div id="stall-box"></div>
+  </section>
+  <section class="card">
+    <h2>⑩ 月度报表 <span class="tag pro">Pro</span></h2>
+    <div id="month-box"></div>
+  </section>
+
+  <!-- 付费解锁 -->
+  <section class="card" id="sec-pay">
+    <h2>付费解锁（一次买断，用支付宝付）</h2>
+    <div class="tiers">
+      <div class="tier" id="tier-free">
+        <h3>免费版</h3><div class="price">¥0</div>
+        <ul><li>记 7 天</li><li>单日三笔账：收入、毛利、净利、时薪</li><li>当日用料明细</li></ul>
+      </div>
+      <div class="tier" id="tier-basic">
+        <h3>基础版</h3><div class="price" id="price-basic">¥9.9</div>
+        <ul><li>无限记</li><li>周复盘（连续两周下滑标红）</li><li>三档情景对比</li><li>导出 / 导入 JSON</li><li>解锁码换浏览器恢复</li></ul>
+        <button class="btn ali" id="buy-basic" type="button">用支付宝买基础版</button>
+      </div>
+      <div class="tier" id="tier-pro">
+        <h3>Pro 版</h3><div class="price" id="price-pro">¥19.9</div>
+        <ul><li>包含基础版全部功能</li><li>AI 周复盘、进货清单、定价测算</li><li>多摊位对比（最多 3 个）</li><li>月度报表（打印 / 存 PDF）</li><li>AI 模式：每月 10 次在线 AI 复盘</li></ul>
+        <button class="btn ali" id="buy-pro" type="button">用支付宝买 Pro 版</button>
+      </div>
+    </div>
+    <p class="muted" id="pay-note">价格以支付宝付款页为准。AI 模式需联网；服务端没接通在线 AI 时，自动用本地规则版生成并在页面注明。</p>
+    <div id="owned-codes"></div>
+    <div style="margin-top:12px">
+      <label>换了浏览器？输入解锁码恢复
+        <input id="in-code" type="text" placeholder="例如 9LM12345678" autocomplete="off" maxlength="16" style="text-transform:uppercase">
+      </label>
+      <div class="row"><button class="btn ghost" id="btn-restore" type="button">恢复解锁</button><span class="muted">恢复后再到下面“导入 JSON”把记录带回来。</span></div>
+    </div>
+  </section>
+
+  <!-- 导出导入 -->
+  <section class="card">
+    <h2>导出 / 导入 <span class="tag">基础版</span></h2>
+    <div id="io-box"></div>
+    <input id="file-import" type="file" accept="application/json,.json" class="hidden">
+  </section>
+</main>
+
+<footer>
+  只算你自己填的数：不提供市场价、批发价或行业收入数据，不推荐摊位、品类或品牌，不构成投资、法律或医疗建议。演示数据为虚构。
+</footer>
+
+<!-- 支付弹窗 -->
+<div class="modal hidden" id="pay-modal">
+  <div class="box">
+    <h3 id="pay-title">支付宝付款</h3>
+    <p class="muted">本次付款对应的解锁码（付款成功后生效，建议先截图）：</p>
+    <div class="code" id="pay-code"></div>
+    <div style="text-align:center;margin:12px 0">
+      <img id="pay-qr" alt="支付宝付款二维码" width="220" height="220" class="hidden">
+      <p class="muted" id="pay-qr-tip">电脑上请用手机支付宝扫码；手机上点下面按钮打开支付宝。</p>
+      <a id="pay-open" href="#" target="_blank" rel="noopener"><button class="btn ali" type="button">打开支付宝付款</button></a>
+    </div>
+    <div class="row" style="justify-content:space-between">
+      <button class="btn ghost" id="btn-paid" type="button">我已付款，查一下</button>
+      <button class="btn ghost" id="btn-pay-close" type="button">关闭</button>
+    </div>
+    <p class="muted">取消付款不会扣款，也不会解锁。只有支付宝确认付款成功才解锁。</p>
+  </div>
+</div>
+
+<!-- 解锁成功弹窗 -->
+<div class="modal hidden" id="code-modal">
+  <div class="box" style="text-align:center">
+    <h3>🎉 已解锁 <span id="code-tier"></span></h3>
+    <p>你的解锁码：</p>
+    <div class="code" id="code-show"></div>
+    <p class="muted" style="text-align:left">请截图或抄下来。换浏览器 / 换手机时，在“付费解锁”里输入这个码就能恢复，不用再付。记录要靠“导出 JSON”文件带走。</p>
+    <button class="btn" id="btn-code-ok" type="button">我记下了</button>
+  </div>
+</div>
+
+<div id="toast" class="hidden"></div>
+<div id="print-area"></div>
+
+<script src="core.js"></script>
+<script>
+(function () {
+  'use strict';
+  const C = window.LedgerCore;
+  const DATA_KEY = 'stall_ledger_data_v1';
+  const ENT_KEY = 'stall_ledger_entitlement_v1';
+  const AI_USE_KEY = 'stall_ledger_ai_usage_v1';
+  const AI_LIMIT = 10;
+  const MAX_STALLS = 3;
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const money = (n) => C.fmtMoney(n) + ' 元';
+  const negCls = (n) => (n < 0 ? ' neg' : '');
+  const today = () => C.toDateStr(new Date());
+
+  // ---------------- 状态 ----------------
+  function demoRecords(settings) {
+    // 演示：上一周周一到周五，每天中档 70 碗
+    const mon = C.addDays(C.weekStart(today()), -7);
+    return [0, 1, 2, 3, 4].map((i) => C.makeRecord(settings, { stallId: 's1', date: C.addDays(mon, i), price: 20, bowls: 70, hours: 7, demo: true }));
+  }
+  function freshData() {
+    const settings = C.clone(C.DEFAULT_SETTINGS);
+    return { app: 'stall-daily-ledger', version: 1, settings, stalls: [{ id: 's1', name: '我的拉面摊' }], currentStall: 's1', mode: 'local', aiConsent: false, records: demoRecords(settings) };
+  }
+  function loadData() {
+    try { const d = JSON.parse(localStorage.getItem(DATA_KEY)); if (d && d.app === 'stall-daily-ledger') return d; } catch (e) { /* 损坏就重建 */ }
+    return freshData();
+  }
+  let data = loadData();
+  const saveData = () => localStorage.setItem(DATA_KEY, JSON.stringify(data));
+  saveData();
+
+  function loadEnt() {
+    try { const e = JSON.parse(localStorage.getItem(ENT_KEY)); if (e && e.codes) return e; } catch (x) { /* ignore */ }
+    return { codes: {}, pending: {} };
+  }
+  let ent = loadEnt();
+  const saveEnt = () => localStorage.setItem(ENT_KEY, JSON.stringify(ent));
+  const tier = () => (ent.codes.pro ? 'pro' : ent.codes.basic ? 'basic' : 'free');
+  const hasBasic = () => tier() !== 'free';
+  const hasPro = () => tier() === 'pro';
+
+  const stallRecords = () => data.records.filter((r) => r.stallId === data.currentStall);
+  const stallName = (id) => (data.stalls.find((s) => s.id === id) || { name: '' }).name;
+  const realDates = () => new Set(data.records.filter((r) => !r.demo).map((r) => r.date));
+
+  function toast(msg) {
+    const t = $('toast'); t.textContent = msg; t.classList.remove('hidden');
+    clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.add('hidden'), 3200);
+  }
+  const lockBox = (need) => `<div class="lock"><p>${need === 'pro' ? 'Pro 版 19.9 元一次买断解锁' : '基础版 9.9 元一次买断解锁（Pro 版也包含）'}</p><button class="btn small" type="button" data-goto-pay>去解锁</button></div>`;
+
+  // ---------------- 顶部：模式 ----------------
+  function renderMode() {
+    $('mode-local').classList.toggle('on', data.mode !== 'ai');
+    $('mode-ai').classList.toggle('on', data.mode === 'ai');
+    $('mode-hint').textContent = data.mode === 'ai'
+      ? 'AI 模式：只在你点“生成 AI 复盘”时联网，只传日期和数字，不传姓名、地址、电话、摊位名。'
+      : '本地模式：账本只在这个浏览器里计算和保存，不联网、不上传。';
+    const t = tier();
+    const b = $('tier-badge');
+    b.textContent = t === 'pro' ? 'Pro 版' : t === 'basic' ? '基础版' : '免费版';
+    b.className = 'badge ' + (t === 'free' ? '' : t);
+  }
+  $('mode-local').onclick = () => { data.mode = 'local'; saveData(); renderAll(); };
+  $('mode-ai').onclick = () => {
+    if (!hasPro()) { toast('AI 模式是 Pro 版功能'); return; }
+    if (!confirm('AI 模式需要联网，只传你已记的数字和日期，不传姓名、地址、电话，点同意才传。\n\n点“确定”表示同意。')) return;
+    data.mode = 'ai'; data.aiConsent = true; saveData(); renderAll();
+  };
+
+  // ---------------- ① ② ③ 记一天 / 三笔账 / 用料 ----------------
+  function formInput() {
+    return { stallId: data.currentStall, date: $('in-date').value, price: Number($('in-price').value), bowls: Number($('in-bowls').value), hours: Number($('in-hours').value) };
+  }
+  function formValid(i) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(i.date)) return '请选日期';
+    if (!(i.price >= 0) || !(i.bowls >= 0) || !(i.hours >= 0) || !Number.isInteger(i.bowls)) return '单价、工时不能为负，碗数要是整数';
+    return '';
+  }
+  function fillForm(rec) {
+    $('in-date').value = rec ? rec.date : today();
+    $('in-price').value = rec ? rec.price : data.settings.price;
+    $('in-bowls').value = rec ? rec.bowls : 70;
+    $('in-hours').value = rec ? rec.hours : data.settings.hours;
+  }
+  function renderDay() {
+    const i = formInput();
+    const saved = data.records.find((r) => r.id === i.stallId + '|' + i.date);
+    // 已保存的日子按保存时的成本算；没保存的按当前设置预览
+    const rec = saved && saved.price === i.price && saved.bowls === i.bowls && saved.hours === i.hours
+      ? saved : C.makeRecord(data.settings, { ...i, bowls: Number.isFinite(i.bowls) ? i.bowls : 0 });
+    const d = C.calcDay(rec);
+    $('day-title').textContent = (i.date || '') + (rec === saved ? '（已保存）' : '（预览，未保存）');
+    $('stall-label').textContent = data.stalls.length > 1 ? '· ' + stallName(data.currentStall) : '';
+    const k = (label, v, cls) => `<div class="kpi ${cls || ''}"><div class="k">${label}</div><div class="v${negCls(v)}">${C.fmtMoney(v)}</div></div>`;
+    $('day-kpis').innerHTML = k('收入（元）', d.revenue) + k('变动成本（元）', d.variableCost) + k('毛利（元）', d.gross) + k('固定成本（元）', d.fixedCost)
+      + k('净利（元）', d.net, 'main')
+      + `<div class="kpi main"><div class="k">时薪（元 / 小时）</div><div class="v${negCls(d.hourly || 0)}">${d.hourly === null ? '—' : '约 ' + C.fmt1(d.hourly)}</div></div>`;
+    $('day-formula').innerHTML = `收入 = ${C.fmtMoney(d.price)} × ${d.bowls} 碗 = ${C.fmtMoney(d.revenue)} 元<br>变动成本 = ${C.fmtMoney(d.varPerBowl)} 元 / 碗 × ${d.bowls} 碗 = ${C.fmtMoney(d.variableCost)} 元<br>`
+      + `毛利 = ${C.fmtMoney(d.revenue)} − ${C.fmtMoney(d.variableCost)} = ${C.fmtMoney(d.gross)} 元<br>净利 = ${C.fmtMoney(d.gross)} − 固定成本 ${C.fmtMoney(d.fixedCost)} = ${C.fmtMoney(d.net)} 元<br>`
+      + `时薪 = ${C.fmtMoney(d.net)} ÷ ${d.hours} 小时 ${d.hourly === null ? '（工时为 0，不算）' : '≈ ' + C.fmt1(d.hourly) + ' 元'}`;
+    $('mat-table').innerHTML = '<thead><tr><th>用料</th><th>每碗用量</th><th>今天用量</th><th>每碗成本</th><th>今天成本</th></tr></thead><tbody>'
+      + d.items.map((it) => `<tr><td>${esc(it.name)}</td><td>${esc(it.perBowl)}</td><td>${esc(it.qty)}</td><td>${C.fmtMoney(it.unitCost)} 元</td><td>${C.fmtMoney(it.cost)} 元</td></tr>`).join('')
+      + `</tbody><tfoot><tr><td>合计</td><td></td><td>${d.bowls} 碗</td><td>${C.fmtMoney(d.varPerBowl)} 元</td><td>${C.fmtMoney(d.variableCost)} 元</td></tr></tfoot>`;
+    const used = realDates().size;
+    $('free-left').textContent = hasBasic() ? '已解锁无限记' : `免费版已记 ${Math.min(used, C.FREE_DAYS)} / ${C.FREE_DAYS} 天（演示数据不算）`;
+  }
+  ['in-date', 'in-price', 'in-bowls', 'in-hours'].forEach((id) => $(id).addEventListener('input', renderDay));
+
+  $('btn-save').onclick = () => {
+    const i = formInput();
+    const err = formValid(i); if (err) { toast(err); return; }
+    const id = i.stallId + '|' + i.date;
+    const exists = data.records.find((r) => r.id === id);
+    if (!hasBasic() && !exists && !realDates().has(i.date) && realDates().size >= C.FREE_DAYS) {
+      toast(`免费版能记 ${C.FREE_DAYS} 天，解锁基础版可无限记`); goPay(); return;
+    }
+    if (exists && !exists.demo && !confirm(`${i.date} 已经记过了，用新数覆盖吗？`)) return;
+    data.records = data.records.filter((r) => r.id !== id);
+    data.records.push(C.makeRecord(data.settings, i));
+    saveData(); renderAll(); toast(`已保存 ${i.date}`);
+  };
+
+  // 成本设置
+  function renderSettings() {
+    const s = data.settings;
+    $('set-mat').innerHTML = '<thead><tr><th>用料</th><th>每碗用量</th><th>单位</th><th>每碗成本（元）</th></tr></thead><tbody>'
+      + s.materials.map((m, i) => `<tr><td>${esc(m.name)}</td><td><input data-m="${i}" data-f="amount" type="number" min="0" step="1" value="${m.amount}" ${m.unit ? '' : 'disabled'}></td><td>${esc(m.unit || '—')}</td><td><input data-m="${i}" data-f="cost" type="number" min="0" step="0.1" value="${m.cost}"></td></tr>`).join('')
+      + `</tbody><tfoot><tr><td>每碗变动成本</td><td></td><td></td><td>${C.fmtMoney(C.varPerBowl(s.materials))} 元</td></tr></tfoot>`;
+    $('set-fixed').innerHTML = s.fixed.map((f, i) => `<label>${esc(f.name)}（元 / 天）<input data-x="${i}" type="number" min="0" step="1" value="${f.cost}"></label>`).join('')
+      + `<div class="kpi"><div class="k">固定成本合计</div><div class="v">${C.fmtMoney(C.fixedTotal(s.fixed))} 元 / 天</div></div>`;
+    $('set-price').value = s.price; $('set-hours').value = s.hours;
+  }
+  $('btn-set-save').onclick = () => {
+    const s = C.clone(data.settings);
+    let bad = false;
+    document.querySelectorAll('#set-mat input').forEach((el) => { const v = Number(el.value); if (!(v >= 0)) bad = true; s.materials[el.dataset.m][el.dataset.f] = v; });
+    document.querySelectorAll('#set-fixed input').forEach((el) => { const v = Number(el.value); if (!(v >= 0)) bad = true; s.fixed[el.dataset.x].cost = v; });
+    s.price = Number($('set-price').value); s.hours = Number($('set-hours').value);
+    if (bad || !(s.price >= 0) || !(s.hours >= 0)) { toast('数字不能为空或为负'); return; }
+    data.settings = s; saveData(); renderAll(); toast('设置已保存，之后的记录按新数算');
+  };
+  $('btn-set-reset').onclick = () => {
+    if (!confirm('恢复成拉面默认值（每碗 11 元、固定 130 元 / 天、单价 20、工时 7）？已记的日子不受影响。')) return;
+    data.settings = C.clone(C.DEFAULT_SETTINGS); saveData(); fillForm(); renderAll();
+  };
+
+  // 已记的日子
+  function renderRecords() {
+    const list = stallRecords().sort((a, b) => (a.date < b.date ? 1 : -1));
+    $('rec-table').innerHTML = list.length
+      ? '<thead><tr><th>日期</th><th>碗数</th><th>收入</th><th>净利</th><th>时薪</th><th></th></tr></thead><tbody>'
+        + list.map((r) => { const d = C.calcDay(r); return `<tr><td>${r.date}${r.demo ? '<span class="tagdemo">演示</span>' : ''}</td><td>${d.bowls}</td><td>${C.fmtMoney(d.revenue)}</td><td class="${negCls(d.net)}">${C.fmtMoney(d.net)}</td><td>${d.hourly === null ? '—' : C.fmt1(d.hourly)}</td><td><button data-view="${esc(r.id)}">看</button> <button data-del="${esc(r.id)}">删</button></td></tr>`; }).join('') + '</tbody>'
+      : '<tbody><tr><td class="muted">还没有记录</td></tr></tbody>';
+    const hasDemo = data.records.some((r) => r.demo);
+    $('demo-row').innerHTML = hasDemo
+      ? '<span class="muted">带“演示”的是虚构的中档数据（70 碗 / 天，5 天），不占免费天数。</span><button class="btn small ghost" type="button" id="btn-demo-clear">清除演示数据</button>'
+      : '<button class="btn small ghost" type="button" id="btn-demo-load">载入演示数据</button>';
+  }
+  $('rec-table').onclick = (e) => {
+    const v = e.target.dataset.view, d = e.target.dataset.del;
+    if (v) { const r = data.records.find((x) => x.id === v); if (r) { fillForm(r); renderDay(); $('sec-day').scrollIntoView({ behavior: 'smooth' }); } }
+    if (d && confirm('删除这一天的记录？')) { data.records = data.records.filter((x) => x.id !== d); saveData(); renderAll(); }
+  };
+  $('demo-row').onclick = (e) => {
+    if (e.target.id === 'btn-demo-clear') { data.records = data.records.filter((r) => !r.demo); saveData(); renderAll(); }
+    if (e.target.id === 'btn-demo-load') {
+      const ids = new Set(data.records.map((r) => r.id));
+      demoRecords(data.settings).filter((r) => !ids.has(r.id)).forEach((r) => data.records.push(r));
+      data.currentStall = 's1'; saveData(); renderAll();
+    }
+  };
+
+  // ---------------- ④ 周复盘 ----------------
+  let weekSel = null; // 选中的周一
+  const latestDate = () => stallRecords().reduce((m, r) => (r.date > m ? r.date : m), '');
+  const curWeek = () => weekSel || C.weekStart(latestDate() || today());
+  function renderWeek() {
+    if (!hasBasic()) { $('week-box').innerHTML = lockBox('basic'); return; }
+    const wk = curWeek();
+    const wr = C.weeklyReview(stallRecords(), wk);
+    const c = wr.cur.s, p = wr.prev.s;
+    let html = `<div class="row" style="margin-top:0"><button class="btn small ghost" data-wk="-1" type="button">‹ 上一周</button><b>${wr.cur.from} 至 ${wr.cur.to}</b><button class="btn small ghost" data-wk="1" type="button">下一周 ›</button></div>`;
+    if (!c.n) { $('week-box').innerHTML = html + '<p class="muted">这一周没有记录。</p>'; return; }
+    html += `<div class="kpis" style="margin-top:10px">
+      <div class="kpi"><div class="k">出摊天数</div><div class="v">${c.n}</div></div>
+      <div class="kpi"><div class="k">卖出总碗数</div><div class="v">${c.bowls}</div></div>
+      <div class="kpi"><div class="k">总收入（元）</div><div class="v">${C.fmtMoney(c.revenue)}</div></div>
+      <div class="kpi main"><div class="k">总净利（元）</div><div class="v${negCls(c.net)}">${C.fmtMoney(c.net)}</div></div>
+      <div class="kpi main ${wr.declineTwoWeeks ? 'neg' : ''}"><div class="k">平均日净利（元）</div><div class="v${wr.declineTwoWeeks ? ' neg' : negCls(c.avgNet)}">${C.fmtMoney(c.avgNet)}</div></div>
+      <div class="kpi"><div class="k">上周平均日净利</div><div class="v">${p.n ? C.fmtMoney(p.avgNet) : '—'}</div></div></div>`;
+    if (!wr.comparable) html += '<div class="alert info">上周没有记录，没法对比。</div>';
+    else {
+      const d = wr.delta;
+      html += `<p style="margin:10px 0 0">本周平均日净利比上周${Math.abs(d) < 0.005 ? '持平' : (d > 0 ? '多 ' : '少 ') + money(Math.abs(d))}；${C.driverText(wr.driver)}。</p>`
+        + `<p class="muted" style="margin:4px 0 0">日均碗数 ${C.fmt1(p.avgBowls)} → ${C.fmt1(c.avgBowls)} 碗；每碗用料 ${C.fmtMoney(p.avgVarPerBowl)} → ${C.fmtMoney(c.avgVarPerBowl)} 元；平均单价 ${C.fmtMoney(p.avgPrice)} → ${C.fmtMoney(c.avgPrice)} 元。</p>`;
+      html += wr.declineTwoWeeks
+        ? `<div class="alert red">🔴 连续两周下滑：上上周 ${money(wr.prev2.s.avgNet)} → 上周 ${money(p.avgNet)} → 本周 ${money(c.avgNet)}。${C.DECLINE_ADVICE}换不换品、换不换点位，以你自己判断为准。</div>`
+        : '<div class="alert ok">没有连续两周下滑。</div>';
+    }
+    $('week-box').innerHTML = html;
+  }
+  $('week-box').onclick = (e) => { const s = e.target.dataset.wk; if (s) { weekSel = C.addDays(curWeek(), 7 * Number(s)); renderWeek(); renderAi(); } };
+
+  // ---------------- ⑤ 三档对比 ----------------
+  let scen = { good: 100, mid: 70, bad: 40 };
+  function renderScen() {
+    if (!hasBasic()) { $('scen-box').innerHTML = lockBox('basic'); return; }
+    const S = data.settings;
+    const rows = [['好档', 'good'], ['中档', 'mid'], ['差档', 'bad']].map(([n, k]) => ({ n, k, d: C.scenario(S, scen[k]) }));
+    const g = rows[0].d, b = rows[2].d;
+    const recent = C.stats(C.inRange(stallRecords(), C.addDays(curWeek(), 0), C.addDays(curWeek(), 7)));
+    $('scen-box').innerHTML = `<p class="muted" style="margin-top:0">按当前设置：单价 ${C.fmtMoney(S.price)} 元，每碗用料 ${C.fmtMoney(C.varPerBowl(S.materials))} 元，固定成本 ${C.fmtMoney(C.fixedTotal(S.fixed))} 元 / 天，工时 ${S.hours} 小时。碗数可改。</p>
+      <div class="scroll"><table><thead><tr><th>档位</th><th>碗数</th><th>收入</th><th>变动成本</th><th>毛利</th><th>净利</th><th>时薪</th></tr></thead><tbody>
+      ${rows.map((r) => `<tr><td>${r.n}</td><td><input data-sc="${r.k}" type="number" min="0" step="1" value="${scen[r.k]}" style="width:72px;margin:0;padding:4px 6px"></td><td>${C.fmtMoney(r.d.revenue)}</td><td>${C.fmtMoney(r.d.variableCost)}</td><td>${C.fmtMoney(r.d.gross)}</td><td class="${negCls(r.d.net)}"><b>${C.fmtMoney(r.d.net)}</b></td><td>${r.d.hourly === null ? '—' : C.fmt1(r.d.hourly)}</td></tr>`).join('')}
+      </tbody></table></div>
+      <p style="margin:10px 0 0">好档和差档每天净利差 <b>${money(g.net - b.net)}</b>（${C.fmtMoney(g.net)} − ${C.fmtMoney(b.net)}）。按中档做打算，不拿最好的一天当常态。</p>
+      ${recent.n ? `<p class="muted" style="margin:4px 0 0">你在 ${curWeek()} 这一周日均 ${C.fmt1(recent.avgBowls)} 碗，平均日净利 ${money(recent.avgNet)}。</p>` : ''}`;
+  }
+  $('scen-box').addEventListener('change', (e) => {
+    const k = e.target.dataset.sc; if (!k) return;
+    const v = Number(e.target.value); if (!(v >= 0) || !Number.isInteger(v)) { toast('碗数要是非负整数'); renderScen(); return; }
+    scen[k] = v; renderScen();
+  });
+
+  // ---------------- ⑥ AI 周复盘 ----------------
+  function aiUsage() {
+    const m = today().slice(0, 7);
+    try { const u = JSON.parse(localStorage.getItem(AI_USE_KEY)); if (u && u.month === m) return u; } catch (e) { /* ignore */ }
+    return { month: m, count: 0 };
+  }
+  // AI 模式上传的内容：最近 14 天（到所选周日为止）的日期和数字，没有任何名字
+  function aiPayload() {
+    const end = C.addDays(curWeek(), 7);
+    return C.inRange(stallRecords(), C.addDays(end, -14), end).map((r) => {
+      const d = C.calcDay(r);
+      return { date: r.date, bowls: d.bowls, price: d.price, revenue: d.revenue, variableCost: d.variableCost, net: d.net, hourly: d.hourly === null ? 0 : C.r2(d.hourly) };
+    });
+  }
+  let aiResult = null;
+  function renderAi() {
+    if (!hasPro()) { $('ai-box').innerHTML = lockBox('pro'); return; }
+    const ai = data.mode === 'ai';
+    const u = aiUsage();
+    let html = `<p class="muted" style="margin-top:0">${ai ? `AI 模式：点按钮才上传 ${curWeek()} 这一周及前一周（最多 14 天）的日期和数字。本月已用 ${u.count} / ${AI_LIMIT} 次。` : `本地模式：用本地规则读 ${curWeek()} 这一周和上周的记录，生成三句复盘，不联网。`}</p>
+      <button class="btn" id="btn-ai" type="button">${ai ? '生成 AI 复盘（联网）' : '生成周复盘（本地规则版）'}</button>`;
+    if (aiResult) {
+      html += `<div class="alert ${aiResult.kind === 'online' ? 'info' : 'ok'}" style="margin-top:10px"><b>${aiResult.title}</b><ol class="review">${aiResult.lines.map((l) => `<li>${esc(l)}</li>`).join('')}</ol>${aiResult.note ? `<div class="muted">${esc(aiResult.note)}</div>` : ''}</div>`;
+      if (aiResult.sent) html += `<details style="margin-top:6px"><summary>本次上传了什么</summary><pre style="font-size:12px;white-space:pre-wrap">${esc(JSON.stringify(aiResult.sent, null, 1))}</pre></details>`;
+    }
+    $('ai-box').innerHTML = html;
+    $('btn-ai').onclick = generateAi;
+  }
+  function localAi(note) {
+    const r = C.localReview(stallRecords(), curWeek());
+    aiResult = { kind: 'local', title: `周复盘（本地规则版，${r.wr.cur.from} 至 ${r.wr.cur.to}）`, lines: r.sentences, note };
+    renderAi();
+  }
+  async function generateAi() {
+    if (data.mode !== 'ai') { localAi(''); return; }
+    if (!data.aiConsent) { toast('请先在顶部切换 AI 模式并同意'); return; }
+    const records = aiPayload();
+    if (!records.length) { toast('这两周没有记录，没法生成'); return; }
+    const u = aiUsage();
+    if (u.count >= AI_LIMIT) { toast('本月次数用完，下月恢复'); return; }
+    const btn = $('btn-ai'); btn.disabled = true; btn.textContent = '生成中…';
+    try {
+      const r = await fetch('/api/ai-review', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code: ent.codes.pro, records }) });
+      const j = await r.json().catch(() => ({}));
+      if (r.ok && j.text) {
+        u.count += 1; localStorage.setItem(AI_USE_KEY, JSON.stringify(u));
+        const lines = j.text.split(/\n+/).map((l) => l.replace(/^\s*\d+[.、)]\s*/, '').trim()).filter(Boolean);
+        aiResult = { kind: 'online', title: `AI 复盘（在线 AI 读了 ${records.length} 天记录）`, lines, note: 'AI 结论只基于你上传的数字，仅供参考，以你自己判断为准。', sent: records };
+        renderAi();
+      } else if (r.status === 429) { toast('本月次数用完，下月恢复'); renderAi(); }
+      else if (j.error === 'ai_not_configured') localAi('在线 AI 暂未接通，以上为本地规则版（没有上传任何数据）。');
+      else if (j.error === 'pro_required') { toast('服务端没有核对到 Pro 版付款'); renderAi(); }
+      else localAi('在线 AI 这次没有成功，以上为本地规则版。');
+    } catch (e) { localAi('网络不通，以上为本地规则版（没有上传任何数据）。'); }
+  }
+
+  // ---------------- ⑦ 进货清单 ----------------
+  let buy = { perDay: 80, days: 7 };
+  function renderBuy() {
+    if (!hasPro()) { $('buy-box').innerHTML = lockBox('pro'); return; }
+    const p = C.purchaseList(data.settings, buy.perDay, buy.days);
+    $('buy-box').innerHTML = `<div class="grid"><label>下周预计每天卖（碗）<input data-buy="perDay" type="number" min="0" step="1" value="${buy.perDay}"></label><label>卖几天<input data-buy="days" type="number" min="0" max="31" step="1" value="${buy.days}"></label></div>
+      <p style="margin:10px 0 4px">${buy.perDay} 碗 / 天 × ${buy.days} 天 = <b>${p.totalBowls} 碗</b></p>
+      <div class="scroll"><table><thead><tr><th>用料</th><th>每碗用量</th><th>要进</th><th>成本</th></tr></thead><tbody>
+      ${p.items.map((i) => `<tr><td>${esc(i.name)}</td><td>${esc(i.perBowl)}</td><td>${esc(i.qty)}</td><td>${C.fmtMoney(i.cost)} 元</td></tr>`).join('')}
+      </tbody><tfoot><tr><td>进货总成本</td><td></td><td></td><td>${C.fmtMoney(p.totalCost)} 元</td></tr></tfoot></table></div>
+      <p style="margin:8px 0 0">预计收入 ${p.totalBowls} × ${C.fmtMoney(data.settings.price)} = ${money(p.revenue)}；预计毛利 ${C.fmtMoney(p.revenue)} − ${C.fmtMoney(p.totalCost)} = <b>${money(p.gross)}</b>（还没扣固定成本）。</p>
+      <p class="muted" style="margin:4px 0 0">进货价用你在“成本设置”里填的每碗成本，不是批发价。</p>`;
+  }
+  $('buy-box').addEventListener('change', (e) => {
+    const k = e.target.dataset.buy; if (!k) return;
+    const v = Number(e.target.value); if (!(v >= 0) || !Number.isInteger(v)) { toast('要填非负整数'); renderBuy(); return; }
+    buy[k] = v; renderBuy();
+  });
+
+  // ---------------- ⑧ 定价测算 ----------------
+  let pt = { baseBowls: 70, newPrice: 22, newBowls: 60 };
+  function renderPrice() {
+    if (!hasPro()) { $('price-box').innerHTML = lockBox('pro'); return; }
+    const S = data.settings;
+    const t = C.pricingTest(S, pt.baseBowls, pt.newPrice, pt.newBowls);
+    let concl;
+    if (t.breakEven === null) concl = `新单价不高于每碗用料 ${C.fmtMoney(t.base.varPerBowl)} 元，卖得越多亏得越多。`;
+    else {
+      const be = t.breakEven;
+      const lose = Number.isInteger(be) ? be - 1 : Math.floor(be); // 净利比原来少的最多碗数
+      concl = `按你填的掉量算，涨价后净利${t.dNet > 0 ? '多了 ' + money(t.dNet) : t.dNet < 0 ? '少了 ' + money(-t.dNet) : '不变'}；如果碗数掉到 ${lose} 碗或更少（低于约 ${C.fmt1(be)} 碗），净利就比原来少了，你自己看这个掉量靠不靠谱。`;
+    }
+    $('price-box').innerHTML = `<div class="grid">
+      <label>现在单价（元）<input type="number" value="${S.price}" disabled></label>
+      <label>现在每天碗数<input data-pt="baseBowls" type="number" min="0" step="1" value="${pt.baseBowls}"></label>
+      <label>新单价（元）<input data-pt="newPrice" type="number" min="0" step="0.5" value="${pt.newPrice}"></label>
+      <label>你估计涨价后每天碗数<input data-pt="newBowls" type="number" min="0" step="1" value="${pt.newBowls}"></label></div>
+      <div class="scroll" style="margin-top:10px"><table><thead><tr><th></th><th>原来</th><th>涨价后</th><th>差</th></tr></thead><tbody>
+      <tr><td>单价 × 碗数</td><td>${C.fmtMoney(S.price)} × ${pt.baseBowls}</td><td>${C.fmtMoney(pt.newPrice)} × ${pt.newBowls}</td><td></td></tr>
+      <tr><td>收入</td><td>${C.fmtMoney(t.base.revenue)}</td><td>${C.fmtMoney(t.next.revenue)}</td><td>${C.fmtMoney(t.dRevenue)}</td></tr>
+      <tr><td>变动成本</td><td>${C.fmtMoney(t.base.variableCost)}</td><td>${C.fmtMoney(t.next.variableCost)}</td><td>${C.fmtMoney(t.next.variableCost - t.base.variableCost)}</td></tr>
+      <tr><td>毛利</td><td>${C.fmtMoney(t.base.gross)}</td><td>${C.fmtMoney(t.next.gross)}</td><td>${C.fmtMoney(t.dGross)}</td></tr>
+      <tr><td><b>净利</b></td><td>${C.fmtMoney(t.base.net)}</td><td><b>${C.fmtMoney(t.next.net)}</b></td><td><b>${C.fmtMoney(t.dNet)}</b></td></tr></tbody></table></div>
+      <p style="margin:8px 0 0">${concl}</p>
+      <p class="muted" style="margin:4px 0 0">掉多少碗由你自己填，这里不预测顾客反应，也不说涨价一定赚钱。</p>`;
+  }
+  $('price-box').addEventListener('change', (e) => {
+    const k = e.target.dataset.pt; if (!k) return;
+    const v = Number(e.target.value);
+    if (!(v >= 0) || (k !== 'newPrice' && !Number.isInteger(v))) { toast('请填非负数，碗数要是整数'); renderPrice(); return; }
+    pt[k] = v; renderPrice();
+  });
+
+  // ---------------- ⑨ 多摊位 ----------------
+  function renderStalls() {
+    if (!hasPro()) { $('stall-box').innerHTML = lockBox('pro'); return; }
+    const rows = data.stalls.map((s) => ({ s, st: C.stats(data.records.filter((r) => r.stallId === s.id)) }));
+    $('stall-box').innerHTML = `<div class="row" style="margin-top:0"><label style="flex:1">当前记账的摊位<select id="stall-sel">${data.stalls.map((s) => `<option value="${esc(s.id)}" ${s.id === data.currentStall ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}</select></label></div>
+      <div class="row"><button class="btn small ghost" id="stall-add" type="button" ${data.stalls.length >= MAX_STALLS ? 'disabled' : ''}>加一个摊位</button><button class="btn small ghost" id="stall-rename" type="button">改名</button><button class="btn small ghost" id="stall-del" type="button" ${data.stalls.length <= 1 ? 'disabled' : ''}>删除当前摊位</button></div>
+      <div class="scroll" style="margin-top:10px"><table><thead><tr><th>摊位（全部记录）</th><th>天数</th><th>总碗数</th><th>总收入</th><th>总净利</th><th>平均日净利</th><th>平均时薪</th></tr></thead><tbody>
+      ${rows.map(({ s, st }) => `<tr><td>${esc(s.name)}</td><td>${st.n}</td><td>${st.bowls}</td><td>${C.fmtMoney(st.revenue)}</td><td class="${negCls(st.net)}">${C.fmtMoney(st.net)}</td><td>${st.n ? C.fmtMoney(st.avgNet) : '—'}</td><td>${st.avgHourly === null ? '—' : C.fmt1(st.avgHourly)}</td></tr>`).join('')}
+      </tbody></table></div><p class="muted" style="margin:6px 0 0">摊位名只存在本地，AI 模式也不会上传。</p>`;
+    $('stall-sel').onchange = (e) => { data.currentStall = e.target.value; weekSel = null; aiResult = null; saveData(); renderAll(); };
+    $('stall-add').onclick = () => {
+      const name = (prompt('新摊位叫什么？（只存在本地，最多 20 个字）', `摊位 ${data.stalls.length + 1}`) || '').trim().slice(0, 20);
+      if (!name) return;
+      const id = 's' + (Math.max(...data.stalls.map((s) => Number(s.id.slice(1)) || 0)) + 1);
+      data.stalls.push({ id, name }); data.currentStall = id; weekSel = null; aiResult = null; saveData(); renderAll();
+    };
+    $('stall-rename').onclick = () => {
+      const s = data.stalls.find((x) => x.id === data.currentStall);
+      const name = (prompt('改成什么名字？', s.name) || '').trim().slice(0, 20);
+      if (name) { s.name = name; saveData(); renderAll(); }
+    };
+    $('stall-del').onclick = () => {
+      const n = stallRecords().length;
+      if (!confirm(`删除“${stallName(data.currentStall)}”和它的 ${n} 条记录？建议先导出 JSON。`)) return;
+      data.records = data.records.filter((r) => r.stallId !== data.currentStall);
+      data.stalls = data.stalls.filter((s) => s.id !== data.currentStall);
+      data.currentStall = data.stalls[0].id; weekSel = null; aiResult = null; saveData(); renderAll();
+    };
+  }
+
+  // ---------------- ⑩ 月度报表 ----------------
+  let monthSel = null;
+  function monthTable(rep, name) {
+    const s = rep.s;
+    return `<h3 style="margin:0 0 4px">${esc(name)} · ${rep.ym} 月度报表</h3>
+      <div class="scroll"><table><thead><tr><th>日期</th><th>碗数</th><th>收入</th><th>变动成本</th><th>固定成本</th><th>净利</th><th>时薪</th></tr></thead><tbody>
+      ${s.days.map((d) => `<tr><td>${d.date}</td><td>${d.bowls}</td><td>${C.fmtMoney(d.revenue)}</td><td>${C.fmtMoney(d.variableCost)}</td><td>${C.fmtMoney(d.fixedCost)}</td><td>${C.fmtMoney(d.net)}</td><td>${d.hourly === null ? '—' : C.fmt1(d.hourly)}</td></tr>`).join('')}
+      </tbody><tfoot><tr><td>合计 ${s.n} 天</td><td>${s.bowls}</td><td>${C.fmtMoney(s.revenue)}</td><td>${C.fmtMoney(s.variableCost)}</td><td>${C.fmtMoney(s.fixedCost)}</td><td>${C.fmtMoney(s.net)}</td><td>${s.avgHourly === null ? '—' : C.fmt1(s.avgHourly)}</td></tr></tfoot></table></div>
+      <p style="margin:6px 0 0">平均日净利 ${s.n ? money(s.avgNet) : '—'}；日均 ${s.n ? C.fmt1(s.avgBowls) : '—'} 碗。只按你记的数算。</p>`;
+  }
+  function renderMonth() {
+    if (!hasPro()) { $('month-box').innerHTML = lockBox('pro'); return; }
+    const ym = monthSel || (latestDate() || today()).slice(0, 7);
+    const rep = C.monthReport(stallRecords(), ym);
+    $('month-box').innerHTML = `<div class="row" style="margin-top:0"><label style="flex:1">月份<input id="month-in" type="month" value="${ym}"></label><button class="btn small" id="btn-print" type="button" ${rep.s.n ? '' : 'disabled'}>打印 / 存为 PDF</button></div>
+      <div style="margin-top:10px">${rep.s.n ? monthTable(rep, stallName(data.currentStall)) : '<p class="muted">这个月没有记录。</p>'}</div>`;
+    $('month-in').onchange = (e) => { if (/^\d{4}-\d{2}$/.test(e.target.value)) { monthSel = e.target.value; renderMonth(); } };
+    $('btn-print').onclick = () => {
+      $('print-area').innerHTML = monthTable(rep, stallName(data.currentStall)) + '<p style="font-size:12px;color:#666">摆摊每日算账助手导出。在打印窗口选“另存为 PDF”即可保存。</p>';
+      window.print();
+    };
+  }
+
+  // ---------------- 付费解锁 ----------------
+  const TIER_NAME = { basic: '基础版', pro: 'Pro 版' };
+  const PREFIX = { basic: '9LM', pro: '2LM' };
+  const CODE_RE = /^[92]LM\d{8}$/;
+  const tierOfCode = (c) => (c[0] === '2' ? 'pro' : 'basic');
+  const normCode = (s) => String(s || '').trim().toUpperCase().replace(/\s+/g, '');
+  function newCode(t) {
+    const b = crypto.getRandomValues(new Uint32Array(2));
+    const digits = (String(b[0]).padStart(10, '0') + String(b[1]).padStart(10, '0')).slice(-8);
+    return PREFIX[t] + digits;
+  }
+  const goPay = () => $('sec-pay').scrollIntoView({ behavior: 'smooth' });
+  document.addEventListener('click', (e) => { if (e.target.closest('[data-goto-pay]')) goPay(); });
+
+  const products = {};
+  async function loadProducts() {
+    await Promise.all(['basic', 'pro'].map(async (t) => {
+      try { products[t] = await (await fetch('/api/product?tier=' + t)).json(); } catch (e) { products[t] = { ready: false, reason: 'network' }; }
+    }));
+    renderPay();
+  }
+  // 返回 true / false；查询失败返回 null
+  async function checkCode(code) {
+    try {
+      const r = await fetch('/api/entitlement?code=' + encodeURIComponent(code));
+      if (r.status === 200) return (await r.json()).allowed === true;
+      return null;
+    } catch (e) { return null; }
+  }
+  function grant(code, showModal) {
+    const t = tierOfCode(code);
+    ent.codes[t] = code;
+    if (ent.pending[t] === code) delete ent.pending[t];
+    saveEnt(); stopPoll(); $('pay-modal').classList.add('hidden');
+    renderAll();
+    if (showModal) { $('code-tier').textContent = TIER_NAME[t]; $('code-show').textContent = code; $('code-modal').classList.remove('hidden'); }
+  }
+  function renderPay() {
+    const t = tier();
+    $('tier-basic').classList.toggle('owned', !!ent.codes.basic || t === 'pro');
+    $('tier-pro').classList.toggle('owned', !!ent.codes.pro);
+    for (const k of ['basic', 'pro']) {
+      const p = products[k];
+      const btn = $('buy-' + k);
+      if (p && p.ready && p.price) $('price-' + k).textContent = '¥' + p.price;
+      const owned = k === 'basic' ? t !== 'free' : t === 'pro';
+      btn.disabled = owned || !(p && p.ready);
+      btn.textContent = owned ? '已解锁' : !p ? '正在查询…' : p.ready ? `用支付宝买${TIER_NAME[k]}` : '暂时无法购买';
+    }
+    const reasons = ['basic', 'pro'].filter((k) => products[k] && !products[k].ready).map((k) => `${TIER_NAME[k]}：${products[k].reason}`);
+    $('pay-note').textContent = '价格以支付宝付款页为准，一次买断不续费。AI 模式需联网；服务端没接通在线 AI 时，自动用本地规则版生成并在页面注明。'
+      + (Object.values(products).some((p) => p.env === 'sandbox') ? ' 当前是支付宝沙箱测试环境，不会产生真实扣款。' : '')
+      + (reasons.length ? ` 暂不可买（${reasons.join('，')}）。` : '');
+    const owned = ['basic', 'pro'].filter((k) => ent.codes[k]);
+    const pend = ['basic', 'pro'].filter((k) => ent.pending[k] && !ent.codes[k]);
+    $('owned-codes').innerHTML = (owned.length ? '<div class="alert ok">' + owned.map((k) => `你的${TIER_NAME[k]}解锁码：<span class="code" style="font-size:18px">${esc(ent.codes[k])}</span>`).join('<br>') + '<br><span class="muted">换浏览器时输入它恢复，不用再付。</span></div>' : '')
+      + (pend.length ? '<div class="alert info">' + pend.map((k) => `付款中的${TIER_NAME[k]}码 ${esc(ent.pending[k])}：如果已付款，点<button class="btn small ghost" type="button" data-recheck="${k}">再查一次</button>`).join('<br>') + '</div>' : '');
+  }
+  $('owned-codes').onclick = async (e) => {
+    const k = e.target.dataset.recheck; if (!k) return;
+    const code = ent.pending[k]; const ok = await checkCode(code);
+    if (ok) grant(code, true); else toast(ok === null ? '暂时查不到，请稍后再试' : '还没有查到付款成功');
+  };
+
+  let pollTimer = null;
+  const stopPoll = () => { clearInterval(pollTimer); pollTimer = null; };
+  async function buyTier(t) {
+    const code = ent.pending[t] || newCode(t);
+    ent.pending[t] = code; saveEnt();
+    const btn = $('buy-' + t); btn.disabled = true;
+    try {
+      const r = await fetch('/api/purchase', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code }) });
+      const j = await r.json().catch(() => ({}));
+      if (j.allowed) { grant(code, true); return; }
+      if (!r.ok || !j.purchaseUrl) { toast('暂时无法发起支付，请稍后再试'); return; }
+      if (!/^(alipays:\/\/|https:\/\/)/.test(j.purchaseUrl)) { toast('支付入口异常'); return; }
+      $('pay-title').textContent = `支付宝付款 · ${TIER_NAME[t]}`;
+      $('pay-code').textContent = code;
+      $('pay-open').href = j.purchaseUrl;
+      const qr = $('pay-qr');
+      if (j.qrImage) { qr.src = j.qrImage; qr.classList.remove('hidden'); } else qr.classList.add('hidden');
+      $('pay-modal').classList.remove('hidden');
+      $('btn-paid').onclick = async () => { const ok = await checkCode(code); if (ok) grant(code, true); else toast(ok === null ? '暂时查不到，请稍后再试' : '还没有查到付款成功'); };
+      let n = 0; stopPoll();
+      pollTimer = setInterval(async () => { if (++n > 100) { stopPoll(); return; } if (await checkCode(code)) grant(code, true); }, 3000);
+      if (/Android|iPhone|iPad|iPod|HarmonyOS/i.test(navigator.userAgent)) location.href = j.purchaseUrl;
+    } catch (e) { toast('网络错误，请稍后再试'); }
+    finally { renderPay(); }
+  }
+  $('buy-basic').onclick = () => buyTier('basic');
+  $('buy-pro').onclick = () => buyTier('pro');
+  $('btn-pay-close').onclick = () => { stopPoll(); $('pay-modal').classList.add('hidden'); renderPay(); };
+  $('btn-code-ok').onclick = () => $('code-modal').classList.add('hidden');
+
+  $('btn-restore').onclick = async () => {
+    const code = normCode($('in-code').value);
+    if (!CODE_RE.test(code)) { toast('解锁码是 9LM 或 2LM 开头，后面 8 位数字'); return; }
+    const btn = $('btn-restore'); btn.disabled = true;
+    const ok = await checkCode(code);
+    btn.disabled = false;
+    if (ok) { $('in-code').value = ''; grant(code, false); toast(`已恢复${TIER_NAME[tierOfCode(code)]}，记录请用“导入 JSON”带回来`); }
+    else toast(ok === null ? '暂时没法核对，请稍后再试' : '这个码没有查到付款记录');
+  };
+
+  // 打开页面：同一浏览器直接按已保存的解锁码解锁；后台再向服务端核对一次
+  async function verifyOnLoad() {
+    for (const t of ['basic', 'pro']) {
+      const code = ent.codes[t];
+      if (code) {
+        const ok = await checkCode(code);
+        if (ok === false) { delete ent.codes[t]; saveEnt(); renderAll(); toast(`没有查到${TIER_NAME[t]}付款，已取消解锁`); }
+      }
+    }
+    const returned = new URLSearchParams(location.search).get('pay') === 'return';
+    if (returned) history.replaceState(null, '', location.pathname);
+    for (const t of ['basic', 'pro']) {
+      const code = ent.pending[t];
+      if (code && !ent.codes[t]) {
+        const ok = await checkCode(code);
+        if (ok) grant(code, true);
+        else if (returned) toast('没有查到付款成功，未解锁（取消付款不会扣款）');
+      }
+    }
+  }
+
+  // ---------------- 导出 / 导入 ----------------
+  function renderIo() {
+    if (!hasBasic()) { $('io-box').innerHTML = lockBox('basic'); return; }
+    $('io-box').innerHTML = `<p class="muted" style="margin-top:0">导出文件包含所有摊位的记录和成本设置，不含解锁码。换浏览器：先在上面输入解锁码，再导入文件。</p>
+      <div class="row"><button class="btn" id="btn-export" type="button">导出 JSON</button><button class="btn ghost" id="btn-import" type="button">导入 JSON</button><button class="btn ghost small" id="btn-wipe" type="button">清空全部记录</button></div>`;
+    $('btn-export').onclick = exportJson;
+    $('btn-import').onclick = () => $('file-import').click();
+    $('btn-wipe').onclick = () => { if (confirm('清空这个浏览器里的全部记录？建议先导出。解锁状态不受影响。')) { data.records = []; saveData(); renderAll(); } };
+  }
+  function exportJson() {
+    const out = { app: 'stall-daily-ledger', version: 1, exportedAt: new Date().toISOString(), settings: data.settings, stalls: data.stalls, records: data.records };
+    const url = URL.createObjectURL(new Blob([JSON.stringify(out, null, 2)], { type: 'application/json' }));
+    const a = document.createElement('a'); a.href = url; a.download = `摆摊账本-${today()}.json`; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    toast('已导出，文件在下载目录');
+  }
+  const isNum = (v) => typeof v === 'number' && Number.isFinite(v) && v >= 0;
+  const validMats = (a) => Array.isArray(a) && a.length > 0 && a.length <= 30 && a.every((m) => m && typeof m.key === 'string' && typeof m.name === 'string' && isNum(m.cost) && isNum(Number(m.amount || 0)) && typeof (m.unit || '') === 'string');
+  const validFixed = (a) => Array.isArray(a) && a.length <= 20 && a.every((f) => f && typeof f.name === 'string' && isNum(f.cost));
+  function cleanImport(j) {
+    if (!j || j.app !== 'stall-daily-ledger' || !Array.isArray(j.records) || !Array.isArray(j.stalls)) return null;
+    const stalls = j.stalls.filter((s) => s && typeof s.id === 'string' && /^s\d{1,3}$/.test(s.id) && typeof s.name === 'string').map((s) => ({ id: s.id, name: s.name.slice(0, 20) }));
+    const ids = new Set(stalls.map((s) => s.id));
+    const records = j.records.filter((r) => r && ids.has(r.stallId) && /^\d{4}-\d{2}-\d{2}$/.test(r.date) && isNum(r.price) && isNum(r.hours) && Number.isInteger(r.bowls) && r.bowls >= 0 && validMats(r.materials) && validFixed(r.fixed))
+      .map((r) => ({ id: r.stallId + '|' + r.date, stallId: r.stallId, date: r.date, price: r.price, bowls: r.bowls, hours: r.hours, materials: r.materials.map((m) => ({ key: m.key, name: m.name.slice(0, 20), amount: Number(m.amount || 0), unit: (m.unit || '').slice(0, 4), cost: m.cost })), fixed: r.fixed.map((f) => ({ key: String(f.key || ''), name: f.name.slice(0, 20), cost: f.cost })), demo: !!r.demo }));
+    const settings = j.settings && validMats(j.settings.materials) && validFixed(j.settings.fixed) && isNum(j.settings.price) && isNum(j.settings.hours) ? j.settings : null;
+    return { stalls, records, settings, skipped: j.records.length - records.length };
+  }
+  $('file-import').onchange = async (e) => {
+    const f = e.target.files[0]; e.target.value = '';
+    if (!f) return;
+    if (f.size > 5e6) { toast('文件太大'); return; }
+    let j; try { j = JSON.parse(await f.text()); } catch (x) { toast('不是有效的 JSON 文件'); return; }
+    const c = cleanImport(j);
+    if (!c) { toast('不是本应用导出的账本文件'); return; }
+    if (!confirm(`文件里有 ${c.records.length} 条记录、${c.stalls.length} 个摊位。合并导入：同一摊位同一天以文件为准，其他记录保留。继续？`)) return;
+    c.stalls.forEach((s) => { const ex = data.stalls.find((x) => x.id === s.id); if (ex) ex.name = s.name; else if (data.stalls.length < MAX_STALLS) data.stalls.push(s); });
+    const keep = new Set(data.stalls.map((s) => s.id));
+    const incoming = c.records.filter((r) => keep.has(r.stallId));
+    const inIds = new Set(incoming.map((r) => r.id));
+    data.records = data.records.filter((r) => !inIds.has(r.id)).concat(incoming);
+    if (c.settings) data.settings = C.clone(c.settings);
+    saveData(); weekSel = null; monthSel = null; aiResult = null; fillForm(); renderAll();
+    toast(`已导入 ${incoming.length} 条记录` + (c.skipped + c.records.length - incoming.length ? `，跳过 ${c.skipped + c.records.length - incoming.length} 条` : ''));
+  };
+
+  // ---------------- 渲染 ----------------
+  function renderAll() {
+    if (!hasPro() && data.mode === 'ai') { data.mode = 'local'; saveData(); }
+    if (!hasPro() && data.currentStall !== data.stalls[0].id) { data.currentStall = data.stalls[0].id; saveData(); }
+    renderMode(); renderDay(); renderSettings(); renderRecords(); renderWeek(); renderScen();
+    renderAi(); renderBuy(); renderPrice(); renderStalls(); renderMonth(); renderPay(); renderIo();
+  }
+
+  fillForm();
+  renderAll();
+  loadProducts();
+  verifyOnLoad();
+})();
+</script>
 </body>
 </html>

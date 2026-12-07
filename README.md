@@ -1,13 +1,15 @@
-# 账单到期小管家 Bill Reminder
+# 摆摊每日算账助手（拉面版）
 
-单页网页应用：账单到期提醒、本月汇总、60 天未用订阅分析。账单只存浏览器 localStorage。
-免费 3 笔，第 4 笔弹付费墙，用**支付宝 AI 付 · Vibe Pay · 智能收款套件（即刻收）买断**解锁。
+PAYATHON 第 4 号作品 · Vibe Pay 网页应用。给摆摊的人算每天到底赚了多少：记卖了多少碗，自动按每碗用料算变动成本，再扣固定成本，得出毛利、净利、时薪；周复盘连续两周下滑标红；好 / 中 / 差三档情景对比。
+
+只算用户自己填的数：不编市场价、批发价，不推荐摊位、品类或品牌，不给投资建议。
 
 ```
-public/index.html   整个前端（审核通过的那一版，只改了支付相关部分）
-server.js           支付逻辑；密钥只在这里读取。本地 npm start 起服务，Vercel 上作为函数使用
-api/*.js            Vercel 函数入口（product / entitlement / purchase），都指向 server.js
-vercel.json         静态目录设为 public
+public/index.html   单页前端（记账、周复盘、三档、Pro 工具、付费解锁、导出导入）
+public/core.js      计算核心（纯函数，浏览器和 Node 都能用）
+server.js           支付宝即刻收支付 + 解锁码核对 + AI 周复盘中转；密钥只在这里读环境变量
+api/*.js            Vercel 函数入口（product / entitlement / purchase / ai-review），都指向 server.js
+vercel.json         静态目录 public；ai-review 函数最长 30 秒
 ```
 
 ## 运行
@@ -15,50 +17,50 @@ vercel.json         静态目录设为 public
 npm install
 npm start     # http://localhost:3000
 ```
-没配支付环境变量时，账单功能全部可用，付费墙里支付按钮置灰（服务端启动不会报错）。
+不配任何环境变量也能打开：记账、三笔账、用料明细都能用，购买按钮置灰。
 
-## 支付怎么接的
-官方文档：<https://aipay.alipay.com/docs/vibe-pay/nowpay/direct/nowpay-direct.md>（直连模式，`ONE_TIME` 永久买断）
-
-| 步骤 | 前端 → 服务端 | 官方接口 |
+## 档位
+| 档位 | 价格 | 内容 |
 | --- | --- | --- |
-| 打开付费墙，显示价格 | `GET /api/product` | `alipay.aipay.nowpaydirect.charge.query`，要求 `ENABLED` 且 `ONE_TIME` |
-| 点“用支付宝支付” | `POST /api/purchase` | `alipay.aipay.nowpaydirect.purchase.consult`，返回 `purchase_url` / `purchase_qr_code` |
-| 付完回到页面 / 轮询 / 点“我已付款” | `GET /api/entitlement` | 再次 `purchase.consult`，只有 `decision=ALLOW` 才解锁 |
+| 免费版 | 0 | 记 7 天（演示数据不算）；单日三笔账；当日用料明细 |
+| 基础版 | 9.9 一次买断 | 无限记、周复盘、三档对比、导出 / 导入 JSON、解锁码恢复 |
+| Pro 版 | 19.9 一次买断 | 基础版全部 + AI 周复盘、进货清单、定价测算、多摊位对比（最多 3 个）、月度报表（打印 / 存 PDF）、AI 模式每月 10 次 |
 
-- 价格来自你在“即刻收”配置的商品，代码里没有价格。
-- 取消付款、关掉页面、只看到跳转，都不会解锁；查询失败也不解锁。
-- 页面每次打开都会向服务端确认购买状态，不读本地缓存。
-- 没有登录，所以用浏览器里随机生成的 UUID 当 `external_buyer_id`。清浏览器数据或换设备会找不到已购买记录。
-- 手机上会直接拉起支付宝；电脑上显示二维码，用手机支付宝扫码，页面每 3 秒查一次，最多 5 分钟。
+## 解锁码怎么工作
+- 点购买时，浏览器随机生成一个码：基础版 `9LM` + 8 位数字，Pro 版 `2LM` + 8 位数字。这个码就是即刻收接口里的 `external_buyer_id`（服务端加前缀 `stall-ledger-`）。
+- 付款后，服务端用这个码调 `purchase.consult`，只有 `decision=ALLOW` 才解锁，页面弹出解锁码让用户截图。
+- 换浏览器：输入解锁码 → 服务端再用这个码查一次 → ALLOW 就恢复，不用再付。记录靠“导出 JSON / 导入 JSON”带过去。
+- 同一浏览器再打开，直接按本地保存的码解锁，后台再向服务端核对；服务端明确说没买会取消解锁，网络不通则保持。
+- **为什么不用“交易号后 8 位”**：即刻收的 `purchase.consult` 只返回 `decision`，不返回支付宝交易号，服务端拿不到交易号，也就没法核对用户输入的交易号。用“付款前生成的码”作为购买身份，可以每次都向支付宝核对。
+
+## 双模式
+- **本地模式（默认）**：账本只在浏览器里计算和保存。只有付款、输入解锁码、打开页面核对时，会把解锁码（不含账本）发给服务端。
+- **AI 模式（Pro）**：切换时先弹确认。只在点“生成 AI 复盘”时上传一次：最近 14 天的日期、碗数、单价、收入、变动成本、净利、时薪。不传摊位名或任何个人信息。服务端先核对 Pro 解锁码，再调 AI；AI Key 只在服务端环境变量里。
+- 没配 `AI_API_KEY` / `AI_MODEL` 时，接口返回 `ai_not_configured`，页面自动用本地规则版生成，并注明“在线 AI 暂未接通”。
+- 进货清单和定价测算两种模式都用本地规则算，不交给 AI，避免 AI 算错数字。
+- 每月 10 次：页面本地计数，服务端另有内存计数兜底（函数冷启动会清零，不是严格限额）。
 
 ## 配置（环境变量，见 `.env.example`）
-`ALIPAY_APP_ID`、`ALIPAY_PRIVATE_KEY`、`ALIPAY_PUBLIC_KEY`、`PUBLIC_BASE_URL`（商品 ID 默认是 `DIRECT_995e9b74477939bdb0bb53b16dc2a9df`，可用 `NOWPAY_PRODUCT_ID` 覆盖），
-沙箱联调时再改 `ALIPAY_GATEWAY` 和 `ALIPAY_ENV=sandbox`。这些值只放在托管平台的环境变量里，不进仓库、不进前端。
+| 变量 | 说明 |
+| --- | --- |
+| `ALIPAY_APP_ID` / `ALIPAY_PRIVATE_KEY` / `ALIPAY_PUBLIC_KEY` / `ALIPAY_KEY_TYPE` | 可以和 1 号用同一个支付宝应用 |
+| `LEDGER_BASIC_PRODUCT_ID` | 在“即刻收”**新建**的 9.9 永久买断商品 ID。不要填 1 号的商品 |
+| `LEDGER_PRO_PRODUCT_ID` | 新建的 19.9 永久买断商品 ID。不填则 Pro 按钮置灰 |
+| `PUBLIC_BASE_URL` | 本应用的公网地址，付款后跳回这里 |
+| `AI_API_KEY` / `AI_MODEL` / `AI_BASE_URL` | 可选，OpenAI 兼容的 chat/completions 接口 |
 
-## 部署到 Vercel（Hobby 免费版，不需要信用卡）
-1. 登录 <https://vercel.com>（可用 GitHub 账号登录），点 **Add New… → Project**。
-2. 在 Import Git Repository 里选 `xyn00618-collab/New-repository`。如果列表里没有，点 Adjust GitHub App Permissions 授权这个仓库。
-3. 点 Import 后，在配置页：
-   - **Framework Preset** 选 `Other`。
-   - **Root Directory** 保持 `./`。
-   - Build / Output 设置保持默认（`vercel.json` 已指定）。
-   - 先不要点 Deploy，展开 **Environment Variables** 添加：`ALIPAY_APP_ID`、`ALIPAY_PRIVATE_KEY`、`ALIPAY_PUBLIC_KEY`；沙箱联调再加 `ALIPAY_GATEWAY` 和 `ALIPAY_ENV=sandbox`。
-4. 分支：这个项目的代码在 `bill-reminder` 分支，Vercel 默认部署仓库默认分支，需要二选一：
-   - 在 GitHub 仓库 Settings → Branches 把默认分支改成 `bill-reminder`，再导入；或
-   - 导入后进 Vercel 项目 Settings → Environments → Production → Branch Tracking，改成 `bill-reminder`，然后到 Deployments 手动 Redeploy。
-5. 点 **Deploy**。完成后 Vercel 给出地址，形如 `https://xxx.vercel.app`，这就是公开链接。
-6. 把这个地址设为环境变量 `PUBLIC_BASE_URL`（Settings → Environment Variables），然后 **Redeploy** 一次让它生效。付款完成后支付宝会跳回这个地址。
-   不设也行：服务端会退回使用 Vercel 的正式域名，但建议显式设置。
+两档必须是两个商品：买断商品的 `purchase.consult` 结果不区分档位，同一个商品里放两档就分不出用户买的是哪档。
 
-注意：环境变量只在重新部署后才对新部署生效。私钥可以把换行写成 `\n` 放在一行；非 Java 工具生成的私钥还要加 `ALIPAY_KEY_TYPE=PKCS1`。
-Vercel 上看不到 `data/purchases.jsonl`，确认购买的记录会出现在 Functions 日志里（搜 `purchase confirmed`）。
+## 部署到 Vercel
+建议**新建一个 Vercel 项目**，不要动 1 号的项目：
+1. Vercel → Add New… → Project → 导入 `xyn00618-collab/New-repository`，Framework Preset 选 `Other`。
+2. 加上面的环境变量。
+3. 项目 Settings → Environments → Production → Branch Tracking 改成 `stall-daily-ledger`，然后 Redeploy。
+4. 把得到的 `https://xxx.vercel.app` 填进 `PUBLIC_BASE_URL`，再 Redeploy 一次。
+5. 先用一个浏览器真付一笔，拿到解锁码；换另一个浏览器输入解锁码，确认能恢复。
 
-## 上线顺序
-1. 沙箱：填沙箱 AppID/密钥/网关，`ALIPAY_ENV=sandbox`，走一遍付费墙。沙箱通过不代表正式环境通过。
-2. 正式：换成正式配置并 Redeploy，用你自己的支付宝付一笔，保存收据。
-3. 回到“即刻收”商品页，完成最后一步“在线验证”。
+如果直接用 1 号项目的 Preview 部署，Vercel 默认开着 Deployment Protection，评委可能打不开，所以不推荐。
 
-## 账单规则
-- 已有的演示数据和日期没有改（电费 12 月 10 日到期，流媒体 = 今天 + 3 天，话费 12 月 5 日已付）。
-- “重置演示”只恢复三条演示账单；“清除数据”清空账单，两者都不影响购买状态。
+## 演示数据（虚构）
+第一次打开会载入上一周周一到周五、每天 70 碗的演示记录，不占免费天数，可一键清除。
+中档 70 碗：收入 1400、变动成本 770、毛利 630、净利 500、时薪约 71.4；面条 10.5kg、汤底 21L、叉烧 2.1kg、鸡蛋 70 个、青菜 3.5kg。周复盘：5 天净利 2500、收入 7000。

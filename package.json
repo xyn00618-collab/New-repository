@@ -1,7 +1,7 @@
 {
-  "name": "bill-reminder",
+  "name": "stall-daily-ledger",
   "version": "1.0.0",
-  "description": "账单到期小管家 - Bill Reminder (Alipay AI Pay / Vibe Pay)",
+  "description": "摆摊每日算账助手（拉面版）- Alipay AI Pay / Vibe Pay",
   "main": "server.js",
   "scripts": {
     "start": "node server.js"

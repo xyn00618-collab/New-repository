@@ -1,14 +1,18 @@
 /**
- * 账单到期小管家 - 服务端（只负责支付，账单数据不经过这里）
+ * 摆摊每日算账助手 - 服务端
  *
- * 接入路径：支付宝 AI 付 · Vibe Pay · 智能收款套件（即刻收）· 直连模式 · 永久买断（ONE_TIME）
- * 官方文档：https://aipay.alipay.com/docs/vibe-pay/nowpay/direct/nowpay-direct.md
+ * 账本数据不经过这里。服务端只做三件事：
+ *   1. 支付：支付宝 AI 付 · Vibe Pay · 即刻收 · 直连模式 · 永久买断（ONE_TIME）
+ *      官方文档：https://aipay.alipay.com/docs/vibe-pay/nowpay/direct/nowpay-direct.md
+ *      alipay.aipay.nowpaydirect.charge.query     查商品是否可售、价格
+ *      alipay.aipay.nowpaydirect.purchase.consult 查是否已买断；没买则返回支付宝托管购买入口
+ *   2. 解锁码：解锁码本身就是 external_buyer_id。换浏览器输入同一个码，服务端用它再问一次
+ *      purchase.consult，ALLOW 就恢复。即刻收接口不返回支付宝交易号，所以解锁码不从交易号生成。
+ *   3. AI 周复盘（Pro）：服务端中转，AI Key 只在环境变量里，前端拿不到。
  *
- * 用到的官方接口（价格、档位都来自商户在“即刻收”小程序里配置的商品，代码里不写价格）：
- *   alipay.aipay.nowpaydirect.charge.query    查商品是否可售、档位和价格
- *   alipay.aipay.nowpaydirect.purchase.consult 查用户是否已买断；没买则返回支付宝托管购买入口
- *
- * 密钥只从环境变量读取，只在这个文件里使用，前端拿不到。
+ * 两档各是一个即刻收商品（买断商品的 consult 结果不区分档位，所以必须分开）：
+ *   基础版 9.9  -> LEDGER_BASIC_PRODUCT_ID，解锁码 9LM + 8 位数字
+ *   Pro 版 19.9 -> LEDGER_PRO_PRODUCT_ID，  解锁码 2LM + 8 位数字
  */
 const http = require('http');
 const fs = require('fs');
@@ -19,21 +23,25 @@ const QRCode = require('qrcode');
 const { AlipaySdk, AlipayRequestError } = require('alipay-sdk');
 
 const PORT = process.env.PORT || 3000;
-// 公网地址：优先用 PUBLIC_BASE_URL；在 Vercel 上没设时退回 Vercel 分配的正式域名；本地用 localhost
 const BASE_URL = (
   process.env.PUBLIC_BASE_URL ||
   (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : `http://localhost:${PORT}`)
 ).replace(/\/$/, '');
-// 商品 ID 不是密钥（每次请求都会带上），所以直接给默认值；也可用环境变量覆盖
-const PRODUCT_ID = process.env.NOWPAY_PRODUCT_ID || 'DIRECT_995e9b74477939bdb0bb53b16dc2a9df';
+// 这个应用的商品 ID 必须在“即刻收”里新建，不要填 1 号《账单到期小管家》的商品 ID
+const PRODUCTS = {
+  basic: process.env.LEDGER_BASIC_PRODUCT_ID || '',
+  pro: process.env.LEDGER_PRO_PRODUCT_ID || '',
+};
 const ENV_LABEL = process.env.ALIPAY_ENV === 'sandbox' ? 'sandbox' : 'live';
 const PUBLIC_DIR = path.join(__dirname, 'public');
-// Vercel 的函数文件系统只读（/tmp 除外）。这个文件只是本地备份，Vercel 上请看函数日志
-const DATA_DIR = process.env.DATA_DIR || (process.env.VERCEL ? '/tmp/bill-reminder' : path.join(__dirname, 'data'));
+const DATA_DIR = process.env.DATA_DIR || (process.env.VERCEL ? '/tmp/stall-ledger' : path.join(__dirname, 'data'));
+
+// AI 周复盘（OpenAI 兼容的 chat/completions 接口）
+const AI_BASE_URL = (process.env.AI_BASE_URL || 'https://api.openai.com/v1').replace(/\/$/, '');
+const AI_MONTHLY_LIMIT = 10;
 
 const unescapeKey = (k) => (k || '').replace(/\\n/g, '\n');
 
-// 延迟创建：没配密钥时 SDK 构造函数会直接报错，这样没配置也能正常启动并提示“未配置”
 let alipaySdk;
 const getAlipay = () => {
   if (!alipaySdk) {
@@ -42,13 +50,12 @@ const getAlipay = () => {
       privateKey: unescapeKey(process.env.ALIPAY_PRIVATE_KEY),
       alipayPublicKey: unescapeKey(process.env.ALIPAY_PUBLIC_KEY),
       gateway: process.env.ALIPAY_GATEWAY || 'https://openapi.alipay.com/gateway.do',
-      keyType: process.env.ALIPAY_KEY_TYPE || 'PKCS8', // Java 工具生成的是 PKCS8；非 Java 工具生成的是 PKCS1
-      camelcase: false, // 响应字段保持文档里的 snake_case
-      timeout: 9000, // SDK 默认 5 秒，Vercel(美国) 到支付宝(中国) 可能超时；9 秒仍在 Vercel 的 10 秒限制内
+      keyType: process.env.ALIPAY_KEY_TYPE || 'PKCS8',
+      camelcase: false,
+      timeout: 9000, // Vercel(美国) 到支付宝(中国) 可能慢；9 秒仍在函数时限内
     });
-    // 支付宝对“报错”响应（如 isv.invalid-app-id）不带签名。SDK 验签时 sign 为 undefined 会直接崩溃，
-    // 盖住真正的错误码。这里改成：没有签名就抛出一个带原始内容的错误，交给 describeFailure 解析。
-    // 注意：没有签名的“成功”响应也一律不接受（见 describeFailure 里的 unsigned_success_rejected）。
+    // 支付宝“报错”响应不带签名，SDK 验签会崩溃并盖住真正的错误码；没签名就抛出带原文的错误。
+    // 没有签名的“成功”响应一律不接受（见 describeFailure 的 unsigned_success_rejected）。
     const verify = sdk.checkResponseSign.bind(sdk);
     sdk.checkResponseSign = (raw, key, sign, traceId) => {
       if (!sign) throw new AlipayRequestError('UNSIGNED_RESPONSE', { traceId, responseDataRaw: raw });
@@ -59,8 +66,9 @@ const getAlipay = () => {
   return alipaySdk;
 };
 
-const configured = () =>
-  !!(process.env.ALIPAY_APP_ID && process.env.ALIPAY_PRIVATE_KEY && process.env.ALIPAY_PUBLIC_KEY && PRODUCT_ID);
+const alipayConfigured = () => !!(process.env.ALIPAY_APP_ID && process.env.ALIPAY_PRIVATE_KEY && process.env.ALIPAY_PUBLIC_KEY);
+const tierConfigured = (tier) => alipayConfigured() && !!PRODUCTS[tier];
+const aiConfigured = () => !!(process.env.AI_API_KEY && process.env.AI_MODEL);
 
 // ---------- 诊断日志（不含任何密钥） ----------
 const gatewayHost = () => { try { return new URL(process.env.ALIPAY_GATEWAY || 'https://openapi.alipay.com/gateway.do').host; } catch { return 'invalid-gateway-url'; } };
@@ -68,11 +76,10 @@ const gatewayHost = () => { try { return new URL(process.env.ALIPAY_GATEWAY || '
 function toPem(raw, label) {
   const k = unescapeKey(raw).trim();
   if (k.includes('BEGIN')) return k;
-  return `-----BEGIN ${label}-----\n${k.replace(/\s+/g, '').match(/.{1,64}/g).join('\n')}\n-----END ${label}-----`;
+  return `-----BEGIN ${label}-----\n${(k.replace(/\s+/g, '').match(/.{1,64}/g) || []).join('\n')}\n-----END ${label}-----`;
 }
 const parses = (fn) => { try { fn(); return true; } catch { return false; } };
 
-// 第一次调用时打印一次配置自检：只打印“有没有、能不能解析”，不打印密钥内容
 let configLogged = false;
 function logConfigOnce() {
   if (configLogged) return;
@@ -81,25 +88,24 @@ function logConfigOnce() {
   console.log('[alipay-config]', JSON.stringify({
     gateway_host: gatewayHost(),
     env_label: ENV_LABEL,
-    product_id: PRODUCT_ID,
+    basic_product_id: PRODUCTS.basic || null,
+    pro_product_id: PRODUCTS.pro || null,
     app_id_set: !!process.env.ALIPAY_APP_ID,
     app_id_looks_valid: /^\d{16}$/.test(process.env.ALIPAY_APP_ID || ''),
     private_key_parses: parses(() => crypto.createPrivateKey(toPem(process.env.ALIPAY_PRIVATE_KEY || '', keyType === 'PKCS1' ? 'RSA PRIVATE KEY' : 'PRIVATE KEY'))),
     private_key_type: keyType,
     alipay_public_key_parses: parses(() => crypto.createPublicKey(toPem(process.env.ALIPAY_PUBLIC_KEY || '', 'PUBLIC KEY'))),
     public_base_url: BASE_URL,
+    ai_configured: aiConfigured(),
   }));
 }
 
-// 把一次失败变成一行日志，并归类原因。raw_preview 是支付宝返回的原始内容（JSON 才截取正文；HTML 只记标题）
 function describeFailure(method, e) {
   const raw = typeof e.responseDataRaw === 'string' ? e.responseDataRaw : '';
   const looksHtml = /^\s*<(!doctype|html)/i.test(raw);
   const title = looksHtml ? ((raw.match(/<title>([^<]*)/i) || [])[1] || '').trim() : '';
   const headers = e.responseHttpHeaders || {};
-  // SDK 遇到非 2xx 时只把状态码写在 message 里（“HTTP 请求错误, status: 504”）
   const status = e.responseHttpStatus || Number((String(e.message).match(/status:\s*(\d{3})/) || [])[1]) || null;
-  // 无签名的报错响应：直接从原始 JSON 里取出真正的错误码
   let unsigned = null;
   if (/UNSIGNED_RESPONSE/.test(e.message || '')) {
     try {
@@ -126,7 +132,7 @@ function describeFailure(method, e) {
   const hint =
     HINTS[kind] ? HINTS[kind] :
     kind === 'gateway_not_json' && gatewayHost().includes('alipaydev')
-      ? '沙箱网关对这个接口返回了网页而不是 JSON：沙箱网关不识别即刻收直连接口。请改用正式网关 openapi.alipay.com'
+      ? '沙箱网关不识别即刻收直连接口，请改用正式网关 openapi.alipay.com'
       : kind === 'gateway_not_json' ? '网关返回了网页而不是 JSON，请核对 ALIPAY_GATEWAY' : '';
   console.error('[alipay-error]', JSON.stringify({
     method,
@@ -151,7 +157,6 @@ function describeFailure(method, e) {
 }
 
 // ---------- 调官方接口 ----------
-// SDK 会验响应签名。网关返回码不是 10000 时当作失败；失败时把原始返回写进日志。
 async function callAlipay(method, bizContent) {
   logConfigOnce();
   let r;
@@ -166,37 +171,107 @@ async function callAlipay(method, bizContent) {
     console.error('[alipay-error]', JSON.stringify({ method, kind: r.sub_code || r.code, code: r.code, msg: r.msg, sub_code: r.sub_code, sub_msg: r.sub_msg, trace_id: r.traceId || null }));
     const err = new Error(`${method} 失败: ${r.code} ${r.sub_code || ''}`);
     err.kind = r.sub_code || r.code;
-    err.subCode = r.sub_code;
     throw err;
   }
   return r;
 }
 
-const chargeQuery = () => callAlipay('alipay.aipay.nowpaydirect.charge.query', { out_product_id: PRODUCT_ID });
+const chargeQuery = (tier) => callAlipay('alipay.aipay.nowpaydirect.charge.query', { out_product_id: PRODUCTS[tier] });
 
-const purchaseConsult = (buyerId, withCallback) =>
+const purchaseConsult = (code, withCallback) =>
   callAlipay('alipay.aipay.nowpaydirect.purchase.consult', {
-    out_product_id: PRODUCT_ID,
-    external_buyer_id: buyerId,
+    out_product_id: PRODUCTS[tierOf(code)],
+    external_buyer_id: buyerIdOf(code),
     ...(withCallback ? { callback_url: `${BASE_URL}/?pay=return` } : {}), // 仅页面返回，不代表付款成功
   });
 
-// 没有登录体系：用浏览器里随机生成的 UUID 当“权益受益人标识”
-const validBuyerId = (s) => typeof s === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(s);
+// ---------- 解锁码 ----------
+// 9LM + 8 位数字 = 基础版；2LM + 8 位数字 = Pro 版。码在付款前由浏览器随机生成，作为权益受益人标识。
+const CODE_RE = /^[92]LM\d{8}$/;
+const normalizeCode = (s) => (typeof s === 'string' ? s.trim().toUpperCase().replace(/\s+/g, '') : '');
+const validCode = (s) => CODE_RE.test(s);
+const tierOf = (code) => (code[0] === '2' ? 'pro' : 'basic');
+const buyerIdOf = (code) => `stall-ledger-${code}`;
 
-// 第一次确认买断成功时留一条本地记录（正式凭证是支付宝/即刻收里的订单和收据）
-function recordPurchase(buyerId) {
+function recordPurchase(code) {
   try {
     fs.mkdirSync(DATA_DIR, { recursive: true });
     const file = path.join(DATA_DIR, 'purchases.jsonl');
-    const hash = crypto.createHash('sha256').update(buyerId).digest('hex').slice(0, 16);
+    const hash = crypto.createHash('sha256').update(code).digest('hex').slice(0, 16);
     const seen = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
     if (seen.includes(hash)) return;
-    const line = JSON.stringify({ buyer: hash, product: PRODUCT_ID, env: ENV_LABEL, decision: 'ALLOW', at: new Date().toISOString() });
-    console.log('purchase confirmed:', line); // Vercel 上这条会出现在函数日志里
+    const line = JSON.stringify({ code_hash: hash, tier: tierOf(code), product: PRODUCTS[tierOf(code)], env: ENV_LABEL, decision: 'ALLOW', at: new Date().toISOString() });
+    console.log('purchase confirmed:', line); // Vercel 上看函数日志
     fs.appendFileSync(file, line + '\n');
   } catch (e) {
     console.error('写购买记录失败:', e.message);
+  }
+}
+
+// ---------- AI 周复盘 ----------
+// 只接受数字和日期；任何别的字段（名字、地址、电话、摊位名）都会被丢掉
+const num = (v, max) => (typeof v === 'number' && Number.isFinite(v) && Math.abs(v) <= max ? Math.round(v * 100) / 100 : null);
+function cleanRecords(list) {
+  if (!Array.isArray(list) || list.length < 1 || list.length > 14) return null;
+  const out = [];
+  for (const r of list) {
+    if (!r || typeof r.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(r.date)) return null;
+    const row = {
+      date: r.date,
+      bowls: num(r.bowls, 100000),
+      price: num(r.price, 10000),
+      revenue: num(r.revenue, 1e8),
+      variableCost: num(r.variableCost, 1e8),
+      net: num(r.net, 1e8),
+      hourly: num(r.hourly, 1e7),
+    };
+    if (Object.values(row).some((v) => v === null)) return null;
+    out.push(row);
+  }
+  return out;
+}
+
+// 内存里的月度次数（函数冷启动会清零，是兜底；页面上另有本地计数）
+const aiUsage = new Map();
+const monthKey = () => new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 7); // 北京时间月份
+
+const AI_SYSTEM_PROMPT = [
+  '你是摆摊账本的复盘助手。只根据用户给的记录（日期、碗数、单价、收入、变动成本、净利、时薪）写复盘。',
+  '输出正好三句话，每句一行，以“1. ”“2. ”“3. ”开头，每句都要带具体数字，并注明出处（哪几天的记录）。',
+  '第 1 句：最近 7 天平均日净利和之前几天比，是涨了还是跌了、差多少元。',
+  '第 2 句：主要原因是碗数变了、每碗变动成本变了，还是单价变了，给出前后数字。',
+  '第 3 句：下一周先查什么。如果连续下滑，只说“先查是碗数掉了还是用料涨了”。',
+  '红线：不编市场价、批发价或行业数据；不说某个品类能赚多少；不建议换品、换点位、换品牌；不给投资、法律、医疗建议。',
+  '记录里没有的数字不要写。记录不足以下结论时直接说明“记录天数不够，先继续记”。',
+].join('\n');
+
+async function callAi(records) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 25000);
+  try {
+    const r = await fetch(`${AI_BASE_URL}/chat/completions`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${process.env.AI_API_KEY}` },
+      body: JSON.stringify({
+        model: process.env.AI_MODEL,
+        temperature: 0.2,
+        messages: [
+          { role: 'system', content: AI_SYSTEM_PROMPT },
+          { role: 'user', content: '我最近的记录（JSON，金额单位元）：\n' + JSON.stringify(records) },
+        ],
+      }),
+      signal: ctrl.signal,
+    });
+    if (!r.ok) {
+      console.error('[ai-error]', JSON.stringify({ status: r.status, body: (await r.text()).slice(0, 300) }));
+      throw new Error('ai_http_' + r.status);
+    }
+    const data = await r.json();
+    const text = data && data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content;
+    if (typeof text !== 'string' || !text.trim()) throw new Error('ai_empty');
+    return text.trim().slice(0, 1500);
+  } finally {
+    clearTimeout(timer);
   }
 }
 
@@ -212,7 +287,7 @@ function readJson(req) {
     let data = '';
     req.on('data', (c) => {
       data += c;
-      if (data.length > 10000) reject(new Error('too large'));
+      if (data.length > 20000) reject(new Error('too large'));
     });
     req.on('end', () => {
       try { resolve(JSON.parse(data || '{}')); } catch (e) { reject(e); }
@@ -224,11 +299,13 @@ function readJson(req) {
 async function handle(req, res) {
   const url = new URL(req.url, BASE_URL);
 
-  // 1) 查商品：能不能买、多少钱（价格来自即刻收里配置的商品）
+  // 1) 查商品：?tier=basic|pro
   if (req.method === 'GET' && url.pathname === '/api/product') {
-    if (!configured()) return json(res, 200, { ready: false, reason: 'not_configured', env: ENV_LABEL });
+    const tier = url.searchParams.get('tier');
+    if (tier !== 'basic' && tier !== 'pro') return json(res, 400, { error: 'bad_tier' });
+    if (!tierConfigured(tier)) return json(res, 200, { ready: false, reason: 'not_configured', env: ENV_LABEL });
     try {
-      const r = await chargeQuery();
+      const r = await chargeQuery(tier);
       const option = (r.charging_options || [])[0];
       const ready = r.capability_status === 'ENABLED' && r.billing_mode === 'ONE_TIME' && !!option;
       return json(res, 200, {
@@ -243,30 +320,32 @@ async function handle(req, res) {
     }
   }
 
-  // 2) 用户是否已买断：只信 purchase.consult 的 decision
+  // 2) 解锁码是否有效：只信 purchase.consult 的 decision
   if (req.method === 'GET' && url.pathname === '/api/entitlement') {
-    const buyer = url.searchParams.get('buyer');
-    if (!validBuyerId(buyer)) return json(res, 400, { error: 'bad_buyer' });
-    if (!configured()) return json(res, 200, { allowed: false });
+    const code = normalizeCode(url.searchParams.get('code'));
+    if (!validCode(code)) return json(res, 400, { error: 'bad_code' });
+    const tier = tierOf(code);
+    if (!tierConfigured(tier)) return json(res, 503, { allowed: false, error: 'not_configured' });
     try {
-      const r = await purchaseConsult(buyer, false);
+      const r = await purchaseConsult(code, false);
       const allowed = r.decision === 'ALLOW';
-      if (allowed) recordPurchase(buyer);
-      return json(res, 200, { allowed });
+      if (allowed) recordPurchase(code);
+      return json(res, 200, { allowed, tier });
     } catch (e) {
       return json(res, 502, { allowed: false, error: 'check_failed', reason: e.kind || 'check_failed' }); // 查不到时不放行
     }
   }
 
-  // 3) 用户点“支付”：返回支付宝官方托管购买页入口
+  // 3) 发起购买：返回支付宝官方托管购买页入口
   if (req.method === 'POST' && url.pathname === '/api/purchase') {
     let body;
     try { body = await readJson(req); } catch { return json(res, 400, { error: 'bad_json' }); }
-    if (!validBuyerId(body.buyer)) return json(res, 400, { error: 'bad_buyer' });
-    if (!configured()) return json(res, 503, { error: 'not_configured' });
+    const code = normalizeCode(body.code);
+    if (!validCode(code)) return json(res, 400, { error: 'bad_code' });
+    if (!tierConfigured(tierOf(code))) return json(res, 503, { error: 'not_configured' });
     try {
-      const r = await purchaseConsult(body.buyer, true);
-      if (r.decision === 'ALLOW') return json(res, 200, { allowed: true });
+      const r = await purchaseConsult(code, true);
+      if (r.decision === 'ALLOW') return json(res, 200, { allowed: true, tier: tierOf(code) });
       if (r.decision !== 'PURCHASE_REQUIRED' || !r.purchase_url) return json(res, 409, { error: 'not_purchasable', reason: r.reason_code || r.decision });
       const qr = r.purchase_qr_code ? await QRCode.toDataURL(r.purchase_qr_code, { margin: 1, width: 240 }) : '';
       return json(res, 200, { allowed: false, purchaseUrl: r.purchase_url, qrImage: qr });
@@ -275,7 +354,35 @@ async function handle(req, res) {
     }
   }
 
-  // 4) 静态文件
+  // 4) AI 周复盘：Pro 解锁码 + 最多 14 天的数字和日期
+  if (req.method === 'POST' && url.pathname === '/api/ai-review') {
+    let body;
+    try { body = await readJson(req); } catch { return json(res, 400, { error: 'bad_json' }); }
+    const code = normalizeCode(body.code);
+    if (!validCode(code) || tierOf(code) !== 'pro') return json(res, 403, { error: 'pro_required' });
+    const records = cleanRecords(body.records);
+    if (!records) return json(res, 400, { error: 'bad_records' });
+    if (!aiConfigured()) return json(res, 503, { error: 'ai_not_configured' });
+    if (!tierConfigured('pro')) return json(res, 503, { error: 'not_configured' });
+    try {
+      const r = await purchaseConsult(code, false);
+      if (r.decision !== 'ALLOW') return json(res, 403, { error: 'pro_required' });
+    } catch (e) {
+      return json(res, 502, { error: 'check_failed' });
+    }
+    const key = `${code}:${monthKey()}`;
+    const used = aiUsage.get(key) || 0;
+    if (used >= AI_MONTHLY_LIMIT) return json(res, 429, { error: 'monthly_limit' });
+    try {
+      const text = await callAi(records);
+      aiUsage.set(key, used + 1);
+      return json(res, 200, { text });
+    } catch (e) {
+      return json(res, 502, { error: 'ai_failed' });
+    }
+  }
+
+  // 5) 静态文件
   if (req.method === 'GET') {
     const rel = url.pathname === '/' ? 'index.html' : url.pathname.slice(1);
     const file = path.normalize(path.join(PUBLIC_DIR, rel));
@@ -288,12 +395,10 @@ async function handle(req, res) {
   send(res, 404, 'Not found');
 }
 
-// 供 Vercel 函数使用（api/*.js 会 require 这个文件）；本地 `npm start` 时直接起服务
 const onRequest = (req, res) => handle(req, res).catch((e) => { console.error(e); send(res, 500, 'Server error'); });
 module.exports = onRequest;
 
 if (require.main === module) {
-  http
-    .createServer(onRequest)
-    .listen(PORT, () => console.log(`账单到期小管家 ${BASE_URL}  支付: ${configured() ? '已配置(' + ENV_LABEL + ')' : '未配置'}`));
+  http.createServer(onRequest).listen(PORT, () =>
+    console.log(`摆摊每日算账助手 ${BASE_URL}  基础版: ${tierConfigured('basic') ? '已配置' : '未配置'}  Pro: ${tierConfigured('pro') ? '已配置' : '未配置'}  AI: ${aiConfigured() ? '已配置' : '未配置'}`));
 }
