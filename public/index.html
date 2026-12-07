@@ -96,7 +96,7 @@
   <!-- 介绍 -->
   <section class="card">
     <h2>收摊这一晚，算清今天到底赚了多少</h2>
-    <p class="muted" style="margin:0">记卖了多少碗，自动按每碗用料算变动成本，再扣摊位费、设备折旧、水电燃气，算出毛利、净利、时薪。只算你自己填的数，不编市场价。例子是拉面摊，用料和成本都能改。</p>
+    <p class="muted" style="margin:0">记今天卖了多少，自动按每份用料算变动成本，再扣摊位费、设备折旧、水电燃气等固定成本，算出毛利、净利、时薪。只算你自己填的数，不编市场价。默认是拉面摊模板；在“成本设置”里改品类、单位、用料和固定成本，别的摆摊类型也能用。</p>
     <details style="margin-top:8px">
       <summary>数据存在哪？换浏览器怎么办？（必读）</summary>
       <ol style="font-size:13px;padding-left:18px;margin:8px 0 0">
@@ -114,8 +114,8 @@
     <h2>① 记一天 <span id="stall-label" class="muted"></span></h2>
     <div class="grid">
       <label>日期<input id="in-date" type="date"></label>
-      <label>单价（元 / 碗）<input id="in-price" type="number" min="0" step="0.5" inputmode="decimal"></label>
-      <label>卖出碗数<input id="in-bowls" type="number" min="0" step="1" inputmode="numeric"></label>
+      <label>单价（元 / <span class="u"></span>）<input id="in-price" type="number" min="0" step="0.5" inputmode="decimal"></label>
+      <label>卖出数量（<span class="u"></span>）<input id="in-bowls" type="number" min="0" step="1" inputmode="numeric"></label>
       <label>工时（小时）<input id="in-hours" type="number" min="0" step="0.5" inputmode="decimal"></label>
     </div>
     <div class="row">
@@ -135,20 +135,33 @@
   <section class="card">
     <h2>③ 当日用料明细</h2>
     <div class="scroll"><table id="mat-table"></table></div>
-    <details style="margin-top:10px">
-      <summary>改成本设置（每碗用料、固定成本、默认单价和工时）</summary>
-      <p class="muted">改了只影响之后保存的记录，已记的日子按当时的数算。</p>
-      <div class="scroll"><table id="set-mat"></table></div>
-      <div class="grid" id="set-fixed" style="margin-top:10px"></div>
-      <div class="grid" style="margin-top:10px">
-        <label>默认单价（元 / 碗）<input id="set-price" type="number" min="0" step="0.5"></label>
-        <label>默认工时（小时）<input id="set-hours" type="number" min="0" step="0.5"></label>
-      </div>
-      <div class="row">
-        <button class="btn small" id="btn-set-save" type="button">保存设置</button>
-        <button class="btn small ghost" id="btn-set-reset" type="button">恢复拉面默认值</button>
-      </div>
-    </details>
+    <div class="row"><button class="btn small ghost" type="button" id="btn-goto-settings">改单价、用料和固定成本</button></div>
+  </section>
+
+  <!-- 成本设置 -->
+  <section class="card" id="sec-settings">
+    <h2>成本设置（都能改，拉面只是默认模板）</h2>
+    <p class="muted" style="margin-top:0">改完点“保存设置”：<b>今天和以后</b>的记录都按新数算，今天以前的记录保留当时的数。卖别的（煎饼、奶茶、烤串…）就改品类、单位和用料，或者从空白模板开始填。</p>
+    <div class="grid">
+      <label>卖什么<input id="set-product" type="text" maxlength="20" placeholder="例如 拉面 / 煎饼 / 奶茶"></label>
+      <label>售卖单位<input id="set-unit" type="text" maxlength="4" placeholder="碗 / 份 / 杯 / 串"></label>
+      <label>单价（元 / <span class="u-draft"></span>）<input id="set-price" type="number" min="0" step="0.5" inputmode="decimal"></label>
+      <label>每天工时（小时）<input id="set-hours" type="number" min="0" step="0.5" inputmode="decimal"></label>
+    </div>
+    <h3 style="font-size:14px;margin:14px 0 4px">每<span class="u-draft"></span>用料（变动成本）</h3>
+    <div class="scroll"><table id="set-mat"></table></div>
+    <div class="row"><button class="btn small ghost" id="btn-mat-add" type="button">＋ 加一项用料</button></div>
+    <h3 style="font-size:14px;margin:14px 0 4px">每天固定成本</h3>
+    <div class="scroll"><table id="set-fixed"></table></div>
+    <div class="row"><button class="btn small ghost" id="btn-fixed-add" type="button">＋ 加一项固定成本</button></div>
+    <div class="kpis" id="set-totals" style="margin-top:10px"></div>
+    <div class="row">
+      <button class="btn" id="btn-set-save" type="button">保存设置</button>
+      <button class="btn small ghost" id="btn-set-undo" type="button">放弃修改</button>
+      <button class="btn small ghost" id="btn-set-reset" type="button">换成拉面模板</button>
+      <button class="btn small ghost" id="btn-set-blank" type="button">换成空白模板</button>
+    </div>
+    <p class="muted" id="set-dirty" style="margin:6px 0 0"></p>
   </section>
 
   <!-- 已记的日子 -->
@@ -294,6 +307,7 @@
   const money = (n) => C.fmtMoney(n) + ' 元';
   const negCls = (n) => (n < 0 ? ' neg' : '');
   const today = () => C.toDateStr(new Date());
+  const U = () => C.unit();
 
   // ---------------- 状态 ----------------
   function demoRecords(settings) {
@@ -310,6 +324,8 @@
     return freshData();
   }
   let data = loadData();
+  if (!data.settings.unit) data.settings.unit = '碗';          // 旧版数据没有这两项
+  if (data.settings.productName === undefined) data.settings.productName = '拉面';
   const saveData = () => localStorage.setItem(DATA_KEY, JSON.stringify(data));
   saveData();
 
@@ -361,7 +377,7 @@
   }
   function formValid(i) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(i.date)) return '请选日期';
-    if (!(i.price >= 0) || !(i.bowls >= 0) || !(i.hours >= 0) || !Number.isInteger(i.bowls)) return '单价、工时不能为负，碗数要是整数';
+    if (!(i.price >= 0) || !(i.bowls >= 0) || !(i.hours >= 0) || !Number.isInteger(i.bowls)) return `单价、工时不能为负，${U()}数要是整数`;
     return '';
   }
   function fillForm(rec) {
@@ -383,12 +399,12 @@
     $('day-kpis').innerHTML = k('收入（元）', d.revenue) + k('变动成本（元）', d.variableCost) + k('毛利（元）', d.gross) + k('固定成本（元）', d.fixedCost)
       + k('净利（元）', d.net, 'main')
       + `<div class="kpi main"><div class="k">时薪（元 / 小时）</div><div class="v${negCls(d.hourly || 0)}">${d.hourly === null ? '—' : '约 ' + C.fmt1(d.hourly)}</div></div>`;
-    $('day-formula').innerHTML = `收入 = ${C.fmtMoney(d.price)} × ${d.bowls} 碗 = ${C.fmtMoney(d.revenue)} 元<br>变动成本 = ${C.fmtMoney(d.varPerBowl)} 元 / 碗 × ${d.bowls} 碗 = ${C.fmtMoney(d.variableCost)} 元<br>`
+    $('day-formula').innerHTML = `收入 = ${C.fmtMoney(d.price)} × ${d.bowls} ${U()} = ${C.fmtMoney(d.revenue)} 元<br>变动成本 = ${C.fmtMoney(d.varPerBowl)} 元 / ${U()} × ${d.bowls} ${U()} = ${C.fmtMoney(d.variableCost)} 元<br>`
       + `毛利 = ${C.fmtMoney(d.revenue)} − ${C.fmtMoney(d.variableCost)} = ${C.fmtMoney(d.gross)} 元<br>净利 = ${C.fmtMoney(d.gross)} − 固定成本 ${C.fmtMoney(d.fixedCost)} = ${C.fmtMoney(d.net)} 元<br>`
       + `时薪 = ${C.fmtMoney(d.net)} ÷ ${d.hours} 小时 ${d.hourly === null ? '（工时为 0，不算）' : '≈ ' + C.fmt1(d.hourly) + ' 元'}`;
-    $('mat-table').innerHTML = '<thead><tr><th>用料</th><th>每碗用量</th><th>今天用量</th><th>每碗成本</th><th>今天成本</th></tr></thead><tbody>'
+    $('mat-table').innerHTML = `<thead><tr><th>用料</th><th>每${U()}用量</th><th>当天用量</th><th>每${U()}成本</th><th>当天成本</th></tr></thead><tbody>`
       + d.items.map((it) => `<tr><td>${esc(it.name)}</td><td>${esc(it.perBowl)}</td><td>${esc(it.qty)}</td><td>${C.fmtMoney(it.unitCost)} 元</td><td>${C.fmtMoney(it.cost)} 元</td></tr>`).join('')
-      + `</tbody><tfoot><tr><td>合计</td><td></td><td>${d.bowls} 碗</td><td>${C.fmtMoney(d.varPerBowl)} 元</td><td>${C.fmtMoney(d.variableCost)} 元</td></tr></tfoot>`;
+      + `</tbody><tfoot><tr><td>合计</td><td></td><td>${d.bowls} ${U()}</td><td>${C.fmtMoney(d.varPerBowl)} 元</td><td>${C.fmtMoney(d.variableCost)} 元</td></tr></tfoot>`;
     const used = realDates().size;
     $('free-left').textContent = hasBasic() ? '已解锁无限记' : `免费版已记 ${Math.min(used, C.FREE_DAYS)} / ${C.FREE_DAYS} 天（演示数据不算）`;
   }
@@ -408,35 +424,118 @@
     saveData(); renderAll(); toast(`已保存 ${i.date}`);
   };
 
-  // 成本设置
+  // 成本设置：先改草稿，点保存才生效
+  let setDraft = null;
+  const resetDraft = () => { setDraft = C.clone(data.settings); };
+  const uDraft = () => ((setDraft && setDraft.unit) || '').trim() || '份';
+  const newKey = (p) => p + Date.now().toString(36) + Math.floor(Math.random() * 1e4);
   function renderSettings() {
-    const s = data.settings;
-    $('set-mat').innerHTML = '<thead><tr><th>用料</th><th>每碗用量</th><th>单位</th><th>每碗成本（元）</th></tr></thead><tbody>'
-      + s.materials.map((m, i) => `<tr><td>${esc(m.name)}</td><td><input data-m="${i}" data-f="amount" type="number" min="0" step="1" value="${m.amount}" ${m.unit ? '' : 'disabled'}></td><td>${esc(m.unit || '—')}</td><td><input data-m="${i}" data-f="cost" type="number" min="0" step="0.1" value="${m.cost}"></td></tr>`).join('')
-      + `</tbody><tfoot><tr><td>每碗变动成本</td><td></td><td></td><td>${C.fmtMoney(C.varPerBowl(s.materials))} 元</td></tr></tfoot>`;
-    $('set-fixed').innerHTML = s.fixed.map((f, i) => `<label>${esc(f.name)}（元 / 天）<input data-x="${i}" type="number" min="0" step="1" value="${f.cost}"></label>`).join('')
-      + `<div class="kpi"><div class="k">固定成本合计</div><div class="v">${C.fmtMoney(C.fixedTotal(s.fixed))} 元 / 天</div></div>`;
+    if (!setDraft) resetDraft();
+    const s = setDraft;
+    $('set-product').value = s.productName || '';
+    $('set-unit').value = s.unit || '';
     $('set-price').value = s.price; $('set-hours').value = s.hours;
+    $('set-mat').innerHTML = `<thead><tr><th>用料名称</th><th>每${esc(uDraft())}用量</th><th>用量单位</th><th>每${esc(uDraft())}成本（元）</th><th></th></tr></thead><tbody>`
+      + s.materials.map((m, i) => `<tr>
+        <td><input data-m="${i}" data-f="name" type="text" maxlength="20" value="${esc(m.name)}" style="min-width:110px"></td>
+        <td><input data-m="${i}" data-f="amount" type="number" min="0" step="any" value="${m.amount}" style="width:90px"></td>
+        <td><select data-m="${i}" data-f="unit" style="width:84px">${C.MATERIAL_UNITS.map((u) => `<option value="${u}" ${u === (m.unit || '') ? 'selected' : ''}>${u || '不计量'}</option>`).join('')}</select></td>
+        <td><input data-m="${i}" data-f="cost" type="number" min="0" step="0.1" value="${m.cost}" style="width:90px"></td>
+        <td><button class="btn small ghost" type="button" data-del-m="${i}" ${s.materials.length <= 1 ? 'disabled' : ''}>删</button></td></tr>`).join('') + '</tbody>';
+    $('set-fixed').innerHTML = '<thead><tr><th>固定成本名称</th><th>每天（元）</th><th></th></tr></thead><tbody>'
+      + s.fixed.map((f, i) => `<tr>
+        <td><input data-x="${i}" data-f="name" type="text" maxlength="20" value="${esc(f.name)}" style="min-width:110px"></td>
+        <td><input data-x="${i}" data-f="cost" type="number" min="0" step="1" value="${f.cost}" style="width:100px"></td>
+        <td><button class="btn small ghost" type="button" data-del-x="${i}">删</button></td></tr>`).join('') + '</tbody>';
+    renderSetTotals();
   }
-  $('btn-set-save').onclick = () => {
-    const s = C.clone(data.settings);
-    let bad = false;
-    document.querySelectorAll('#set-mat input').forEach((el) => { const v = Number(el.value); if (!(v >= 0)) bad = true; s.materials[el.dataset.m][el.dataset.f] = v; });
-    document.querySelectorAll('#set-fixed input').forEach((el) => { const v = Number(el.value); if (!(v >= 0)) bad = true; s.fixed[el.dataset.x].cost = v; });
-    s.price = Number($('set-price').value); s.hours = Number($('set-hours').value);
-    if (bad || !(s.price >= 0) || !(s.hours >= 0)) { toast('数字不能为空或为负'); return; }
-    data.settings = s; saveData(); renderAll(); toast('设置已保存，之后的记录按新数算');
+  function renderSetTotals() {
+    const s = setDraft;
+    const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
+    const vpb = s.materials.reduce((a, m) => a + num(m.cost), 0), fx = s.fixed.reduce((a, f) => a + num(f.cost), 0);
+    document.querySelectorAll('.u-draft').forEach((el) => { el.textContent = uDraft(); });
+    $('set-totals').innerHTML = `<div class="kpi"><div class="k">每${esc(uDraft())}变动成本</div><div class="v">${C.fmtMoney(vpb)} 元</div></div>`
+      + `<div class="kpi"><div class="k">固定成本合计</div><div class="v">${C.fmtMoney(fx)} 元 / 天</div></div>`
+      + `<div class="kpi"><div class="k">每${esc(uDraft())}毛利</div><div class="v${negCls(num(s.price) - vpb)}">${C.fmtMoney(num(s.price) - vpb)} 元</div></div>`
+      + `<div class="kpi"><div class="k">保本销量</div><div class="v">${num(s.price) - vpb > 0 ? Math.ceil(fx / (num(s.price) - vpb) - 1e-9) + ' ' + esc(uDraft()) : '—'}</div></div>`;
+    $('set-dirty').textContent = JSON.stringify(s) === JSON.stringify(data.settings) ? '' : '有改动还没保存。';
+  }
+  // 输入只改草稿，不重画表格（不打断输入）
+  $('sec-settings').addEventListener('input', (e) => {
+    const t = e.target, s = setDraft;
+    if (t.id === 'set-product') s.productName = t.value;
+    else if (t.id === 'set-unit') { s.unit = t.value; document.querySelectorAll('#set-mat th').forEach((th, i) => { if (i === 1) th.textContent = `每${uDraft()}用量`; if (i === 3) th.textContent = `每${uDraft()}成本（元）`; }); }
+    else if (t.id === 'set-price') s.price = t.value === '' ? NaN : Number(t.value);
+    else if (t.id === 'set-hours') s.hours = t.value === '' ? NaN : Number(t.value);
+    else if (t.dataset.m !== undefined) { const m = s.materials[t.dataset.m]; m[t.dataset.f] = t.dataset.f === 'name' || t.dataset.f === 'unit' ? t.value : (t.value === '' ? NaN : Number(t.value)); }
+    else if (t.dataset.x !== undefined) { const f = s.fixed[t.dataset.x]; f[t.dataset.f] = t.dataset.f === 'name' ? t.value : (t.value === '' ? NaN : Number(t.value)); }
+    else return;
+    renderSetTotals();
+  });
+  $('sec-settings').addEventListener('click', (e) => {
+    const dm = e.target.dataset.delM, dx = e.target.dataset.delX;
+    if (dm !== undefined && setDraft.materials.length > 1) { setDraft.materials.splice(Number(dm), 1); renderSettings(); }
+    if (dx !== undefined) { setDraft.fixed.splice(Number(dx), 1); renderSettings(); }
+  });
+  $('btn-mat-add').onclick = () => {
+    if (setDraft.materials.length >= 30) { toast('最多 30 项用料'); return; }
+    setDraft.materials.push({ key: newKey('m'), name: '', amount: 0, unit: '', cost: 0 }); renderSettings();
+    const ins = document.querySelectorAll('#set-mat input[data-f="name"]'); ins[ins.length - 1].focus();
   };
+  $('btn-fixed-add').onclick = () => {
+    if (setDraft.fixed.length >= 20) { toast('最多 20 项固定成本'); return; }
+    setDraft.fixed.push({ key: newKey('f'), name: '', cost: 0 }); renderSettings();
+    const ins = document.querySelectorAll('#set-fixed input[data-f="name"]'); ins[ins.length - 1].focus();
+  };
+  function validSettings(s) {
+    const ok = (v) => typeof v === 'number' && Number.isFinite(v) && v >= 0;
+    if (!String(s.unit || '').trim()) return '请填售卖单位（例如 碗、份、杯）';
+    if (!ok(s.price) || !ok(s.hours)) return '单价和工时要填不小于 0 的数';
+    if (!s.materials.length) return '至少留一项用料';
+    for (const m of s.materials) {
+      if (!String(m.name).trim()) return '每项用料都要有名称';
+      if (!ok(m.amount) || !ok(m.cost)) return `“${m.name}”的用量和成本要填不小于 0 的数`;
+      if (!C.MATERIAL_UNITS.includes(m.unit || '')) return `“${m.name}”的用量单位不对`;
+    }
+    for (const f of s.fixed) {
+      if (!String(f.name).trim()) return '每项固定成本都要有名称';
+      if (!ok(f.cost)) return `“${f.name}”要填不小于 0 的数`;
+    }
+    return '';
+  }
+  function commitSettings(next, how) {
+    const old = data.settings;
+    const err = validSettings(next); if (err) { toast(err); return; }
+    next.productName = String(next.productName || '').trim().slice(0, 20);
+    next.unit = next.unit.trim().slice(0, 4);
+    next.materials.forEach((m) => { m.name = m.name.trim().slice(0, 20); if (!m.unit) m.amount = m.amount || 0; });
+    next.fixed.forEach((f) => { f.name = f.name.trim().slice(0, 20); });
+    const from = today();
+    const n = C.applySettingsFrom(data.records, old, next, from);
+    // 记一天表单里还是旧默认值的，跟着换
+    if (Number($('in-price').value) === old.price) $('in-price').value = next.price;
+    if (Number($('in-hours').value) === old.hours) $('in-hours').value = next.hours;
+    data.settings = C.clone(next); saveData(); resetDraft(); renderAll();
+    toast(`${how}：${from} 和以后按新数算` + (n ? `（已重算 ${n} 条记录）` : '') + '，之前的记录不变');
+  }
+  $('btn-set-save').onclick = () => commitSettings(C.clone(setDraft), '设置已保存');
+  $('btn-set-undo').onclick = () => { resetDraft(); renderSettings(); };
   $('btn-set-reset').onclick = () => {
-    if (!confirm('恢复成拉面默认值（每碗 11 元、固定 130 元 / 天、单价 20、工时 7）？已记的日子不受影响。')) return;
-    data.settings = C.clone(C.DEFAULT_SETTINGS); saveData(); fillForm(); renderAll();
+    if (!confirm('换成拉面模板（每碗 11 元、固定 130 元 / 天、单价 20、工时 7）？今天和以后的记录会按模板重算，之前的不变。')) return;
+    commitSettings(C.clone(C.DEFAULT_SETTINGS), '已换成拉面模板');
   };
+  $('btn-set-blank').onclick = () => {
+    if (!confirm('换成空白模板？先在表里填好再保存，保存前不会改任何记录。')) return;
+    setDraft = C.clone(C.BLANK_SETTINGS); renderSettings();
+    $('set-product').focus();
+  };
+  $('btn-goto-settings').onclick = () => $('sec-settings').scrollIntoView({ behavior: 'smooth' });
 
   // 已记的日子
   function renderRecords() {
     const list = stallRecords().sort((a, b) => (a.date < b.date ? 1 : -1));
     $('rec-table').innerHTML = list.length
-      ? '<thead><tr><th>日期</th><th>碗数</th><th>收入</th><th>净利</th><th>时薪</th><th></th></tr></thead><tbody>'
+      ? `<thead><tr><th>日期</th><th>${U()}数</th><th>收入</th><th>净利</th><th>时薪</th><th></th></tr></thead><tbody>`
         + list.map((r) => { const d = C.calcDay(r); return `<tr><td>${r.date}${r.demo ? '<span class="tagdemo">演示</span>' : ''}</td><td>${d.bowls}</td><td>${C.fmtMoney(d.revenue)}</td><td class="${negCls(d.net)}">${C.fmtMoney(d.net)}</td><td>${d.hourly === null ? '—' : C.fmt1(d.hourly)}</td><td><button data-view="${esc(r.id)}">看</button> <button data-del="${esc(r.id)}">删</button></td></tr>`; }).join('') + '</tbody>'
       : '<tbody><tr><td class="muted">还没有记录</td></tr></tbody>';
     const hasDemo = data.records.some((r) => r.demo);
@@ -471,7 +570,7 @@
     if (!c.n) { $('week-box').innerHTML = html + '<p class="muted">这一周没有记录。</p>'; return; }
     html += `<div class="kpis" style="margin-top:10px">
       <div class="kpi"><div class="k">出摊天数</div><div class="v">${c.n}</div></div>
-      <div class="kpi"><div class="k">卖出总碗数</div><div class="v">${c.bowls}</div></div>
+      <div class="kpi"><div class="k">卖出总${U()}数</div><div class="v">${c.bowls}</div></div>
       <div class="kpi"><div class="k">总收入（元）</div><div class="v">${C.fmtMoney(c.revenue)}</div></div>
       <div class="kpi main"><div class="k">总净利（元）</div><div class="v${negCls(c.net)}">${C.fmtMoney(c.net)}</div></div>
       <div class="kpi main ${wr.declineTwoWeeks ? 'neg' : ''}"><div class="k">平均日净利（元）</div><div class="v${wr.declineTwoWeeks ? ' neg' : negCls(c.avgNet)}">${C.fmtMoney(c.avgNet)}</div></div>
@@ -480,9 +579,9 @@
     else {
       const d = wr.delta;
       html += `<p style="margin:10px 0 0">本周平均日净利比上周${Math.abs(d) < 0.005 ? '持平' : (d > 0 ? '多 ' : '少 ') + money(Math.abs(d))}；${C.driverText(wr.driver)}。</p>`
-        + `<p class="muted" style="margin:4px 0 0">日均碗数 ${C.fmt1(p.avgBowls)} → ${C.fmt1(c.avgBowls)} 碗；每碗用料 ${C.fmtMoney(p.avgVarPerBowl)} → ${C.fmtMoney(c.avgVarPerBowl)} 元；平均单价 ${C.fmtMoney(p.avgPrice)} → ${C.fmtMoney(c.avgPrice)} 元。</p>`;
+        + `<p class="muted" style="margin:4px 0 0">日均销量 ${C.fmt1(p.avgBowls)} → ${C.fmt1(c.avgBowls)} ${U()}；每${U()}用料 ${C.fmtMoney(p.avgVarPerBowl)} → ${C.fmtMoney(c.avgVarPerBowl)} 元；平均单价 ${C.fmtMoney(p.avgPrice)} → ${C.fmtMoney(c.avgPrice)} 元。</p>`;
       html += wr.declineTwoWeeks
-        ? `<div class="alert red">🔴 连续两周下滑：上上周 ${money(wr.prev2.s.avgNet)} → 上周 ${money(p.avgNet)} → 本周 ${money(c.avgNet)}。${C.DECLINE_ADVICE}换不换品、换不换点位，以你自己判断为准。</div>`
+        ? `<div class="alert red">🔴 连续两周下滑：上上周 ${money(wr.prev2.s.avgNet)} → 上周 ${money(p.avgNet)} → 本周 ${money(c.avgNet)}。${C.declineAdvice()}换不换品、换不换点位，以你自己判断为准。</div>`
         : '<div class="alert ok">没有连续两周下滑。</div>';
     }
     $('week-box').innerHTML = html;
@@ -497,16 +596,16 @@
     const rows = [['好档', 'good'], ['中档', 'mid'], ['差档', 'bad']].map(([n, k]) => ({ n, k, d: C.scenario(S, scen[k]) }));
     const g = rows[0].d, b = rows[2].d;
     const recent = C.stats(C.inRange(stallRecords(), C.addDays(curWeek(), 0), C.addDays(curWeek(), 7)));
-    $('scen-box').innerHTML = `<p class="muted" style="margin-top:0">按当前设置：单价 ${C.fmtMoney(S.price)} 元，每碗用料 ${C.fmtMoney(C.varPerBowl(S.materials))} 元，固定成本 ${C.fmtMoney(C.fixedTotal(S.fixed))} 元 / 天，工时 ${S.hours} 小时。碗数可改。</p>
-      <div class="scroll"><table><thead><tr><th>档位</th><th>碗数</th><th>收入</th><th>变动成本</th><th>毛利</th><th>净利</th><th>时薪</th></tr></thead><tbody>
+    $('scen-box').innerHTML = `<p class="muted" style="margin-top:0">按当前设置：单价 ${C.fmtMoney(S.price)} 元，每${U()}用料 ${C.fmtMoney(C.varPerBowl(S.materials))} 元，固定成本 ${C.fmtMoney(C.fixedTotal(S.fixed))} 元 / 天，工时 ${S.hours} 小时。销量可改。</p>
+      <div class="scroll"><table><thead><tr><th>档位</th><th>${U()}数</th><th>收入</th><th>变动成本</th><th>毛利</th><th>净利</th><th>时薪</th></tr></thead><tbody>
       ${rows.map((r) => `<tr><td>${r.n}</td><td><input data-sc="${r.k}" type="number" min="0" step="1" value="${scen[r.k]}" style="width:72px;margin:0;padding:4px 6px"></td><td>${C.fmtMoney(r.d.revenue)}</td><td>${C.fmtMoney(r.d.variableCost)}</td><td>${C.fmtMoney(r.d.gross)}</td><td class="${negCls(r.d.net)}"><b>${C.fmtMoney(r.d.net)}</b></td><td>${r.d.hourly === null ? '—' : C.fmt1(r.d.hourly)}</td></tr>`).join('')}
       </tbody></table></div>
       <p style="margin:10px 0 0">好档和差档每天净利差 <b>${money(g.net - b.net)}</b>（${C.fmtMoney(g.net)} − ${C.fmtMoney(b.net)}）。按中档做打算，不拿最好的一天当常态。</p>
-      ${recent.n ? `<p class="muted" style="margin:4px 0 0">你在 ${curWeek()} 这一周日均 ${C.fmt1(recent.avgBowls)} 碗，平均日净利 ${money(recent.avgNet)}。</p>` : ''}`;
+      ${recent.n ? `<p class="muted" style="margin:4px 0 0">你在 ${curWeek()} 这一周日均 ${C.fmt1(recent.avgBowls)} ${U()}，平均日净利 ${money(recent.avgNet)}。</p>` : ''}`;
   }
   $('scen-box').addEventListener('change', (e) => {
     const k = e.target.dataset.sc; if (!k) return;
-    const v = Number(e.target.value); if (!(v >= 0) || !Number.isInteger(v)) { toast('碗数要是非负整数'); renderScen(); return; }
+    const v = Number(e.target.value); if (!(v >= 0) || !Number.isInteger(v)) { toast(`${U()}数要是非负整数`); renderScen(); return; }
     scen[k] = v; renderScen();
   });
 
@@ -626,7 +725,7 @@
     if (!records.length) { toast('这两周没有记录，没法生成'); return; }
     const btn = $('btn-ai'); btn.disabled = true; btn.textContent = '生成中…';
     try {
-      const text = await callProvider(k, C.AI_SYSTEM_PROMPT, C.aiUserMessage(records));
+      const text = await callProvider(k, C.aiSystemPrompt(), C.aiUserMessage(records));
       aiResult = { kind: 'online', title: `AI 复盘（${PROVIDERS[k.provider].name} · ${k.model}，读了 ${records.length} 天记录）`, lines: C.parseAiLines(text), note: '用你自己的 Key 生成，结论只基于你发出的数字，仅供参考，以你自己判断为准。', sent: records };
       renderAi();
     } catch (e) {
@@ -692,13 +791,13 @@
   function renderBuy() {
     if (!hasPro()) { $('buy-box').innerHTML = lockBox('pro'); return; }
     const p = C.purchaseList(data.settings, buy.perDay, buy.days);
-    $('buy-box').innerHTML = `<div class="grid"><label>下周预计每天卖（碗）<input data-buy="perDay" type="number" min="0" step="1" value="${buy.perDay}"></label><label>卖几天<input data-buy="days" type="number" min="0" max="31" step="1" value="${buy.days}"></label></div>
-      <p style="margin:10px 0 4px">${buy.perDay} 碗 / 天 × ${buy.days} 天 = <b>${p.totalBowls} 碗</b></p>
-      <div class="scroll"><table><thead><tr><th>用料</th><th>每碗用量</th><th>要进</th><th>成本</th></tr></thead><tbody>
+    $('buy-box').innerHTML = `<div class="grid"><label>下周预计每天卖（${U()}）<input data-buy="perDay" type="number" min="0" step="1" value="${buy.perDay}"></label><label>卖几天<input data-buy="days" type="number" min="0" max="31" step="1" value="${buy.days}"></label></div>
+      <p style="margin:10px 0 4px">${buy.perDay} ${U()} / 天 × ${buy.days} 天 = <b>${p.totalBowls} ${U()}</b></p>
+      <div class="scroll"><table><thead><tr><th>用料</th><th>每${U()}用量</th><th>要进</th><th>成本</th></tr></thead><tbody>
       ${p.items.map((i) => `<tr><td>${esc(i.name)}</td><td>${esc(i.perBowl)}</td><td>${esc(i.qty)}</td><td>${C.fmtMoney(i.cost)} 元</td></tr>`).join('')}
       </tbody><tfoot><tr><td>进货总成本</td><td></td><td></td><td>${C.fmtMoney(p.totalCost)} 元</td></tr></tfoot></table></div>
       <p style="margin:8px 0 0">预计收入 ${p.totalBowls} × ${C.fmtMoney(data.settings.price)} = ${money(p.revenue)}；预计毛利 ${C.fmtMoney(p.revenue)} − ${C.fmtMoney(p.totalCost)} = <b>${money(p.gross)}</b>（还没扣固定成本）。</p>
-      <p class="muted" style="margin:4px 0 0">进货价用你在“成本设置”里填的每碗成本，不是批发价。</p>`;
+      <p class="muted" style="margin:4px 0 0">进货价用你在“成本设置”里填的每${U()}成本，不是批发价。</p>`;
   }
   $('buy-box').addEventListener('change', (e) => {
     const k = e.target.dataset.buy; if (!k) return;
@@ -713,30 +812,30 @@
     const S = data.settings;
     const t = C.pricingTest(S, pt.baseBowls, pt.newPrice, pt.newBowls);
     let concl;
-    if (t.breakEven === null) concl = `新单价不高于每碗用料 ${C.fmtMoney(t.base.varPerBowl)} 元，卖得越多亏得越多。`;
+    if (t.breakEven === null) concl = `新单价不高于每${U()}用料 ${C.fmtMoney(t.base.varPerBowl)} 元，卖得越多亏得越多。`;
     else {
       const be = t.breakEven;
       const lose = Number.isInteger(be) ? be - 1 : Math.floor(be); // 净利比原来少的最多碗数
-      concl = `按你填的掉量算，涨价后净利${t.dNet > 0 ? '多了 ' + money(t.dNet) : t.dNet < 0 ? '少了 ' + money(-t.dNet) : '不变'}；如果碗数掉到 ${lose} 碗或更少（低于约 ${C.fmt1(be)} 碗），净利就比原来少了，你自己看这个掉量靠不靠谱。`;
+      concl = `按你填的掉量算，涨价后净利${t.dNet > 0 ? '多了 ' + money(t.dNet) : t.dNet < 0 ? '少了 ' + money(-t.dNet) : '不变'}；如果销量掉到 ${lose} ${U()}或更少（低于约 ${C.fmt1(be)} ${U()}），净利就比原来少了，你自己看这个掉量靠不靠谱。`;
     }
     $('price-box').innerHTML = `<div class="grid">
       <label>现在单价（元）<input type="number" value="${S.price}" disabled></label>
-      <label>现在每天碗数<input data-pt="baseBowls" type="number" min="0" step="1" value="${pt.baseBowls}"></label>
+      <label>现在每天卖（${U()}）<input data-pt="baseBowls" type="number" min="0" step="1" value="${pt.baseBowls}"></label>
       <label>新单价（元）<input data-pt="newPrice" type="number" min="0" step="0.5" value="${pt.newPrice}"></label>
-      <label>你估计涨价后每天碗数<input data-pt="newBowls" type="number" min="0" step="1" value="${pt.newBowls}"></label></div>
+      <label>你估计涨价后每天卖（${U()}）<input data-pt="newBowls" type="number" min="0" step="1" value="${pt.newBowls}"></label></div>
       <div class="scroll" style="margin-top:10px"><table><thead><tr><th></th><th>原来</th><th>涨价后</th><th>差</th></tr></thead><tbody>
-      <tr><td>单价 × 碗数</td><td>${C.fmtMoney(S.price)} × ${pt.baseBowls}</td><td>${C.fmtMoney(pt.newPrice)} × ${pt.newBowls}</td><td></td></tr>
+      <tr><td>单价 × ${U()}数</td><td>${C.fmtMoney(S.price)} × ${pt.baseBowls}</td><td>${C.fmtMoney(pt.newPrice)} × ${pt.newBowls}</td><td></td></tr>
       <tr><td>收入</td><td>${C.fmtMoney(t.base.revenue)}</td><td>${C.fmtMoney(t.next.revenue)}</td><td>${C.fmtMoney(t.dRevenue)}</td></tr>
       <tr><td>变动成本</td><td>${C.fmtMoney(t.base.variableCost)}</td><td>${C.fmtMoney(t.next.variableCost)}</td><td>${C.fmtMoney(t.next.variableCost - t.base.variableCost)}</td></tr>
       <tr><td>毛利</td><td>${C.fmtMoney(t.base.gross)}</td><td>${C.fmtMoney(t.next.gross)}</td><td>${C.fmtMoney(t.dGross)}</td></tr>
       <tr><td><b>净利</b></td><td>${C.fmtMoney(t.base.net)}</td><td><b>${C.fmtMoney(t.next.net)}</b></td><td><b>${C.fmtMoney(t.dNet)}</b></td></tr></tbody></table></div>
       <p style="margin:8px 0 0">${concl}</p>
-      <p class="muted" style="margin:4px 0 0">掉多少碗由你自己填，这里不预测顾客反应，也不说涨价一定赚钱。</p>`;
+      <p class="muted" style="margin:4px 0 0">掉多少由你自己填，这里不预测顾客反应，也不说涨价一定赚钱。</p>`;
   }
   $('price-box').addEventListener('change', (e) => {
     const k = e.target.dataset.pt; if (!k) return;
     const v = Number(e.target.value);
-    if (!(v >= 0) || (k !== 'newPrice' && !Number.isInteger(v))) { toast('请填非负数，碗数要是整数'); renderPrice(); return; }
+    if (!(v >= 0) || (k !== 'newPrice' && !Number.isInteger(v))) { toast(`请填非负数，${U()}数要是整数`); renderPrice(); return; }
     pt[k] = v; renderPrice();
   });
 
@@ -746,7 +845,7 @@
     const rows = data.stalls.map((s) => ({ s, st: C.stats(data.records.filter((r) => r.stallId === s.id)) }));
     $('stall-box').innerHTML = `<div class="row" style="margin-top:0"><label style="flex:1">当前记账的摊位<select id="stall-sel">${data.stalls.map((s) => `<option value="${esc(s.id)}" ${s.id === data.currentStall ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}</select></label></div>
       <div class="row"><button class="btn small ghost" id="stall-add" type="button" ${data.stalls.length >= MAX_STALLS ? 'disabled' : ''}>加一个摊位</button><button class="btn small ghost" id="stall-rename" type="button">改名</button><button class="btn small ghost" id="stall-del" type="button" ${data.stalls.length <= 1 ? 'disabled' : ''}>删除当前摊位</button></div>
-      <div class="scroll" style="margin-top:10px"><table><thead><tr><th>摊位（全部记录）</th><th>天数</th><th>总碗数</th><th>总收入</th><th>总净利</th><th>平均日净利</th><th>平均时薪</th></tr></thead><tbody>
+      <div class="scroll" style="margin-top:10px"><table><thead><tr><th>摊位（全部记录）</th><th>天数</th><th>总${U()}数</th><th>总收入</th><th>总净利</th><th>平均日净利</th><th>平均时薪</th></tr></thead><tbody>
       ${rows.map(({ s, st }) => `<tr><td>${esc(s.name)}</td><td>${st.n}</td><td>${st.bowls}</td><td>${C.fmtMoney(st.revenue)}</td><td class="${negCls(st.net)}">${C.fmtMoney(st.net)}</td><td>${st.n ? C.fmtMoney(st.avgNet) : '—'}</td><td>${st.avgHourly === null ? '—' : C.fmt1(st.avgHourly)}</td></tr>`).join('')}
       </tbody></table></div><p class="muted" style="margin:6px 0 0">摊位名只存在本地，AI 模式也不会上传。</p>`;
     $('stall-sel').onchange = (e) => { data.currentStall = e.target.value; weekSel = null; aiResult = null; saveData(); renderAll(); };
@@ -775,10 +874,10 @@
   function monthTable(rep, name) {
     const s = rep.s;
     return `<h3 style="margin:0 0 4px">${esc(name)} · ${rep.ym} 月度报表</h3>
-      <div class="scroll"><table><thead><tr><th>日期</th><th>碗数</th><th>收入</th><th>变动成本</th><th>固定成本</th><th>净利</th><th>时薪</th></tr></thead><tbody>
+      <div class="scroll"><table><thead><tr><th>日期</th><th>${U()}数</th><th>收入</th><th>变动成本</th><th>固定成本</th><th>净利</th><th>时薪</th></tr></thead><tbody>
       ${s.days.map((d) => `<tr><td>${d.date}</td><td>${d.bowls}</td><td>${C.fmtMoney(d.revenue)}</td><td>${C.fmtMoney(d.variableCost)}</td><td>${C.fmtMoney(d.fixedCost)}</td><td>${C.fmtMoney(d.net)}</td><td>${d.hourly === null ? '—' : C.fmt1(d.hourly)}</td></tr>`).join('')}
       </tbody><tfoot><tr><td>合计 ${s.n} 天</td><td>${s.bowls}</td><td>${C.fmtMoney(s.revenue)}</td><td>${C.fmtMoney(s.variableCost)}</td><td>${C.fmtMoney(s.fixedCost)}</td><td>${C.fmtMoney(s.net)}</td><td>${s.avgHourly === null ? '—' : C.fmt1(s.avgHourly)}</td></tr></tfoot></table></div>
-      <p style="margin:6px 0 0">平均日净利 ${s.n ? money(s.avgNet) : '—'}；日均 ${s.n ? C.fmt1(s.avgBowls) : '—'} 碗。只按你记的数算。</p>`;
+      <p style="margin:6px 0 0">平均日净利 ${s.n ? money(s.avgNet) : '—'}；日均 ${s.n ? C.fmt1(s.avgBowls) : '—'} ${U()}。只按你记的数算。</p>`;
   }
   function renderMonth() {
     if (!hasPro()) { $('month-box').innerHTML = lockBox('pro'); return; }
@@ -959,13 +1058,16 @@
     const incoming = c.records.filter((r) => keep.has(r.stallId));
     const inIds = new Set(incoming.map((r) => r.id));
     data.records = data.records.filter((r) => !inIds.has(r.id)).concat(incoming);
-    if (c.settings) data.settings = C.clone(c.settings);
+    if (c.settings) { data.settings = C.clone(c.settings); data.settings.unit = String(data.settings.unit || '碗').trim().slice(0, 4) || '碗'; data.settings.productName = String(data.settings.productName || '').slice(0, 20); }
+    resetDraft();
     saveData(); weekSel = null; monthSel = null; aiResult = null; fillForm(); renderAll();
     toast(`已导入 ${incoming.length} 条记录` + (c.skipped + c.records.length - incoming.length ? `，跳过 ${c.skipped + c.records.length - incoming.length} 条` : ''));
   };
 
   // ---------------- 渲染 ----------------
   function renderAll() {
+    C.setUnit(data.settings.unit);
+    document.querySelectorAll('.u').forEach((el) => { el.textContent = U(); });
     if ((!hasPro() || !loadByok()) && data.mode === 'ai') { data.mode = 'local'; saveData(); }
     if (!hasPro() && data.currentStall !== data.stalls[0].id) { data.currentStall = data.stalls[0].id; saveData(); }
     renderMode(); renderDay(); renderSettings(); renderRecords(); renderWeek(); renderScen();

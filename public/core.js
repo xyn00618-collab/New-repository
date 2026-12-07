@@ -19,7 +19,15 @@
     { key: 'depreciation', name: '设备折旧', cost: 20 },
     { key: 'utilities', name: '水电燃气', cost: 30 },
   ];
-  const DEFAULT_SETTINGS = { price: 20, hours: 7, materials: DEFAULT_MATERIALS, fixed: DEFAULT_FIXED };
+  const DEFAULT_SETTINGS = { productName: '拉面', unit: '碗', price: 20, hours: 7, materials: DEFAULT_MATERIALS, fixed: DEFAULT_FIXED };
+  // 空白模板：给别的摆摊类型从头填
+  const BLANK_SETTINGS = { productName: '', unit: '份', price: 0, hours: 6, materials: [{ key: 'm1', name: '原料 1', amount: 0, unit: '', cost: 0 }], fixed: [{ key: 'stall', name: '摊位费', cost: 0 }] };
+  const MATERIAL_UNITS = ['g', 'ml', '个', '片', '串', '根', '份', '套', ''];
+
+  // 售卖单位（碗 / 份 / 杯 / 个…），只影响文字
+  let U = '碗';
+  const setUnit = (u) => { U = (typeof u === 'string' && u.trim()) ? u.trim().slice(0, 4) : '碗'; };
+  const unit = () => U;
   const FREE_DAYS = 7;
 
   const clone = (x) => JSON.parse(JSON.stringify(x));
@@ -39,7 +47,7 @@
     return fmtNum(total) + m.unit;
   }
   const fmtNum = (n) => (Math.round(n * 1000) / 1000).toLocaleString('zh-CN', { maximumFractionDigits: 3 });
-  const perBowlText = (m) => (!m.unit || !m.amount ? '—' : m.amount + m.unit + ' / 碗');
+  const perBowlText = (m) => (!m.unit || !m.amount ? '—' : m.amount + m.unit + ' / ' + U);
 
   const varPerBowl = (materials) => r2(sum(materials, (m) => Number(m.cost) || 0));
   const fixedTotal = (fixed) => r2(sum(fixed, (f) => Number(f.cost) || 0));
@@ -138,14 +146,14 @@
   function driverText(d) {
     const up = (a, b) => (b >= a ? '涨' : '降');
     const m = d.main;
-    if (Math.abs(m.effect) < 0.005) return '碗数、单价、用料和固定成本都没变';
-    if (m.key === 'bowls') return `主要原因是日均碗数从 ${fmt1(m.from)} 碗${up(m.from, m.to)}到 ${fmt1(m.to)} 碗`;
+    if (Math.abs(m.effect) < 0.005) return `销量、单价、用料和固定成本都没变`;
+    if (m.key === 'bowls') return `主要原因是日均销量从 ${fmt1(m.from)} ${U}${up(m.from, m.to)}到 ${fmt1(m.to)} ${U}`;
     if (m.key === 'price') return `主要原因是平均单价从 ${fmtMoney(m.from)} 元${up(m.from, m.to)}到 ${fmtMoney(m.to)} 元`;
-    if (m.key === 'cost') return `主要原因是每碗用料从 ${fmtMoney(m.from)} 元${up(m.from, m.to)}到 ${fmtMoney(m.to)} 元`;
+    if (m.key === 'cost') return `主要原因是每${U}用料从 ${fmtMoney(m.from)} 元${up(m.from, m.to)}到 ${fmtMoney(m.to)} 元`;
     return `主要原因是日均固定成本从 ${fmtMoney(m.from)} 元${up(m.from, m.to)}到 ${fmtMoney(m.to)} 元`;
   }
 
-  const DECLINE_ADVICE = '连续两周下滑，先查是碗数掉了还是用料涨了。';
+  const declineAdvice = () => `连续两周下滑，先查是${U}数掉了还是用料涨了。`;
 
   // AI 周复盘（本地规则版）：三句话，每句带数字和出处
   function localReview(records, wkStart) {
@@ -159,15 +167,15 @@
       const trend = Math.abs(d) < 0.005 ? '和上周持平' : `比上周 ${fmtMoney(prev.s.avgNet)} 元${d > 0 ? '涨' : '跌'}了 ${fmtMoney(Math.abs(d))} 元`;
       s.push(`本周平均日净利 ${fmtMoney(cur.s.avgNet)} 元，${trend}，${driverText(wr.driver)}${src(cur)}。`);
     } else {
-      s.push(`本周平均日净利 ${fmtMoney(cur.s.avgNet)} 元，日均 ${fmt1(cur.s.avgBowls)} 碗；上周没有记录，暂时没法对比${src(cur)}。`);
+      s.push(`本周平均日净利 ${fmtMoney(cur.s.avgNet)} 元，日均 ${fmt1(cur.s.avgBowls)} ${U}；上周没有记录，暂时没法对比${src(cur)}。`);
     }
     const top = Object.values(cur.s.itemTotals).sort((a, b) => b.cost - a.cost)[0];
     if (top && cur.s.variableCost > 0) {
       s.push(`用料成本占比最高的是${top.name}，本周 ${fmtMoney(top.cost / cur.s.n)} 元 / 天，占变动成本 ${fmtPct(top.cost / cur.s.variableCost)}${src(cur)}。`);
     }
     s.push(wr.declineTwoWeeks
-      ? `${DECLINE_ADVICE}本周 ${fmtMoney(cur.s.avgNet)} 元 < 上周 ${fmtMoney(prev.s.avgNet)} 元 < 上上周 ${fmtMoney(wr.prev2.s.avgNet)} 元，不要先换品。`
-      : `没有连续两周下滑；下周继续每天记，先盯住日均碗数（本周 ${fmt1(cur.s.avgBowls)} 碗）和每碗用料（本周 ${fmtMoney(cur.s.avgVarPerBowl)} 元）这两个数。`);
+      ? `${declineAdvice()}本周 ${fmtMoney(cur.s.avgNet)} 元 < 上周 ${fmtMoney(prev.s.avgNet)} 元 < 上上周 ${fmtMoney(wr.prev2.s.avgNet)} 元，不要先换品。`
+      : `没有连续两周下滑；下周继续每天记，先盯住日均销量（本周 ${fmt1(cur.s.avgBowls)} ${U}）和每${U}用料（本周 ${fmtMoney(cur.s.avgVarPerBowl)} 元）这两个数。`);
     return { sentences: s, wr };
   }
 
@@ -193,18 +201,33 @@
     return { base, next, dRevenue: r2(next.revenue - base.revenue), dGross: r2(next.gross - base.gross), dNet: r2(next.net - base.net), breakEven, margin };
   }
 
+  // 改了成本设置后：fromDate 当天和以后的记录按新设置重算；更早的记录保留当时的数。
+  // 单价、工时只有在记录里还是旧默认值时才跟着改（当天手动填过的不动）。
+  function applySettingsFrom(records, oldS, newS, fromDate) {
+    let n = 0;
+    records.forEach((r) => {
+      if (r.date < fromDate) return;
+      r.materials = clone(newS.materials);
+      r.fixed = clone(newS.fixed);
+      if (r.price === oldS.price) r.price = newS.price;
+      if (r.hours === oldS.hours) r.hours = newS.hours;
+      n++;
+    });
+    return n;
+  }
+
   function monthReport(records, ym) {
     const list = records.filter((r) => r.date.slice(0, 7) === ym).sort((a, b) => (a.date < b.date ? -1 : 1));
     return { ym, s: stats(list) };
   }
 
   // AI 周复盘的提示词（BYOK：浏览器用用户自己的 Key 直接发给服务商）
-  const AI_SYSTEM_PROMPT = [
-    '你是摆摊账本的复盘助手。只根据用户给的记录（日期、碗数、单价、收入、变动成本、净利、时薪）写复盘。',
+  const aiSystemPrompt = () => [
+    `你是摆摊账本的复盘助手。只根据用户给的记录写复盘。字段：date 日期，bowls 当天卖出数量（单位：${U}），price 单价，revenue 收入，variableCost 变动成本，net 净利，hourly 时薪；金额单位元。`,
     '输出正好三句话，每句一行，以“1. ”“2. ”“3. ”开头，每句都要带具体数字，并注明出处（哪几天的记录）。',
     '第 1 句：最近 7 天平均日净利和之前几天比，是涨了还是跌了、差多少元。',
-    '第 2 句：主要原因是碗数变了、每碗变动成本变了，还是单价变了，给出前后数字。',
-    '第 3 句：下一周先查什么。如果连续下滑，只说“先查是碗数掉了还是用料涨了”。',
+    `第 2 句：主要原因是销量变了、每${U}变动成本变了，还是单价变了，给出前后数字。`,
+    `第 3 句：下一周先查什么。如果连续下滑，只说“先查是${U}数掉了还是用料涨了”。`,
     '红线：不编市场价、批发价或行业数据；不说某个品类能赚多少；不建议换品、换点位、换品牌；不给投资、法律、医疗建议。',
     '记录里没有的数字不要写。记录不足以下结论时直接说明“记录天数不够，先继续记”。',
   ].join('\n');
@@ -212,10 +235,10 @@
   const parseAiLines = (text) => String(text).split(/\n+/).map((l) => l.replace(/^\s*\d+[.、)]\s*/, '').trim()).filter(Boolean).slice(0, 6);
 
   const api = {
-    AI_SYSTEM_PROMPT, aiUserMessage, parseAiLines,
-    DEFAULT_SETTINGS, FREE_DAYS, DECLINE_ADVICE, clone, r2, fmtMoney, fmt1, fmtPct, qtyText, perBowlText, varPerBowl, fixedTotal,
+    aiSystemPrompt, aiUserMessage, parseAiLines, BLANK_SETTINGS, MATERIAL_UNITS, setUnit, unit, declineAdvice,
+    DEFAULT_SETTINGS, FREE_DAYS, clone, r2, fmtMoney, fmt1, fmtPct, qtyText, perBowlText, varPerBowl, fixedTotal,
     calcDay, makeRecord, parseDate, toDateStr, addDays, weekStart, md, stats, inRange, weeklyReview, driverOf, driverText,
-    localReview, scenario, purchaseList, pricingTest, monthReport,
+    localReview, scenario, purchaseList, pricingTest, monthReport, applySettingsFrom,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.LedgerCore = api;
