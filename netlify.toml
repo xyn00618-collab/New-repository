@@ -1,0 +1,15 @@
+# Netlify 部署配置（Vercel 用 vercel.json，两者互不影响）
+[build]
+  publish = "public"              # 静态页面 public/index.html
+  functions = "netlify/functions" # 函数入口 netlify/functions/api.js
+  # 不需要构建命令：Netlify 会自动按 package.json 安装依赖
+
+# 原来的 /api/product、/api/entitlement、/api/purchase 全部转给同一个函数
+[[redirects]]
+  from = "/api/*"
+  to = "/.netlify/functions/api/:splat"
+  status = 200
+  force = true
+
+[functions]
+  node_bundler = "zisi"           # 按 require 原样打包 server.js 和 node_modules，不改代码
