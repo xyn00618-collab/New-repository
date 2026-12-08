@@ -1,0 +1,8 @@
+# Netlify 部署：静态页面在 public/，/api/* 由 netlify/functions/api.mjs 转给 server.js（和 Vercel 用同一份支付逻辑）
+[build]
+  publish = "public"
+  command = "echo no build"
+
+[functions]
+  node_bundler = "zisi"
+  included_files = ["server.js"]

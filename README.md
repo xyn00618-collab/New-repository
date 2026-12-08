@@ -84,6 +84,14 @@ npm start     # http://localhost:3000
 - 保存后，**今天和以后**的记录按新设置重算；今天以前的记录保留当时的数（每条记录存了当时的成本快照）。单价、工时只有在那天还是旧默认值时才跟着改，那天手动填过的不动。
 - “换成拉面模板”恢复默认（每碗 11 元、固定 130 元 / 天、单价 20、工时 7）；“换成空白模板”给别的摆摊类型从头填。页面上的“碗”会跟着售卖单位变。
 
+## 部署到 Netlify（和 Vercel 并存，互不影响）
+`netlify.toml` 指定静态目录 `public`；`netlify/functions/api.mjs` 把 `/api/*` 转给同一份 `server.js`。Vercel 不读这两个文件。
+1. Netlify → Add new site → Import an existing project → GitHub → 选 `xyn00618-collab/New-repository`。
+2. Branch to deploy 选 `stall-daily-ledger`；Build settings 保持默认（`netlify.toml` 已写好）。
+3. Site configuration → Environment variables 加：`ALIPAY_APP_ID`、`ALIPAY_PRIVATE_KEY`、`ALIPAY_PUBLIC_KEY`、`ALIPAY_KEY_TYPE`（如需要）、`LEDGER_BASIC_PRODUCT_ID`、`LEDGER_PRO_PRODUCT_ID`。
+4. Deploy 完拿到 `https://xxx.netlify.app`，把它填进 `PUBLIC_BASE_URL`，再 Trigger deploy 一次。不填时服务端用 Netlify 的正式地址。
+5. 两份部署共用同一个即刻收商品，用同一个解锁码在哪边都能恢复；账本存在各自域名的浏览器里，换域名要导出 / 导入 JSON。
+
 ## 演示数据（虚构）
 第一次打开会载入上一周周一到周五、每天 70 碗的演示记录，不占免费天数，可一键清除。
 中档 70 碗：收入 1400、变动成本 770、毛利 630、净利 500、时薪约 71.4；面条 10.5kg、汤底 21L、叉烧 2.1kg、鸡蛋 70 个、青菜 3.5kg。周复盘：5 天净利 2500、收入 7000。

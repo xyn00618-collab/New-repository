@@ -25,7 +25,9 @@ const { AlipaySdk, AlipayRequestError } = require('alipay-sdk');
 const PORT = process.env.PORT || 3000;
 const BASE_URL = (
   process.env.PUBLIC_BASE_URL ||
-  (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : `http://localhost:${PORT}`)
+  (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
+    : process.env.NETLIFY && process.env.URL ? process.env.URL // Netlify 的正式地址
+    : `http://localhost:${PORT}`)
 ).replace(/\/$/, '');
 // 这个应用的商品 ID 必须在“即刻收”里新建，不要填 1 号《账单到期小管家》的商品 ID
 const PRODUCTS = {
@@ -34,7 +36,8 @@ const PRODUCTS = {
 };
 const ENV_LABEL = process.env.ALIPAY_ENV === 'sandbox' ? 'sandbox' : 'live';
 const PUBLIC_DIR = path.join(__dirname, 'public');
-const DATA_DIR = process.env.DATA_DIR || (process.env.VERCEL ? '/tmp/stall-ledger' : path.join(__dirname, 'data'));
+// Vercel / Netlify 的函数文件系统只读（/tmp 除外）
+const DATA_DIR = process.env.DATA_DIR || (process.env.VERCEL || process.env.NETLIFY || process.env.AWS_LAMBDA_FUNCTION_NAME ? '/tmp/stall-ledger' : path.join(__dirname, 'data'));
 
 const unescapeKey = (k) => (k || '').replace(/\\n/g, '\n');
 
